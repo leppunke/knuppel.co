@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0e0d0b">
+<title>Velmora · Act 1 prototype</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #0e0d0b; color: #ece6da; font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; overscroll-behavior: none; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100vw; overflow: hidden; }
+
+/* ---------- scene ---------- */
+#scene { position: relative; flex: 0 0 36%; overflow: hidden; }
+.sky { position: absolute; inset: 0 0 38% 0; background: linear-gradient(#6d8fa8, #c9b48f); transition: background 2s; }
+.sun { position: absolute; width: 14%; aspect-ratio: 1; border-radius: 4px; background: #f3d28a; right: 12%; top: 14%; opacity: .85; }
+.ship { position: absolute; bottom: 38%; left: 8%; width: 26%; height: 18%; }
+.ship .hull { position: absolute; bottom: 0; left: 0; right: 0; height: 30%; background: #4a3424; border-radius: 0 0 40% 40%; }
+.ship .mast { position: absolute; bottom: 30%; left: 45%; width: 4%; height: 70%; background: #3a2a1c; }
+.ship .sail { position: absolute; bottom: 42%; left: 18%; width: 54%; height: 50%; background: #e4dcc8; }
+.sea { position: absolute; left: 0; right: 0; bottom: 22%; height: 16%; background: repeating-linear-gradient(90deg, #3f6476 0 18px, #456b7e 18px 36px); }
+.pier { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; background: repeating-linear-gradient(90deg, #7a5a3a 0 34px, #6e5033 34px 36px); border-top: 4px solid #5a4029; }
+#tidewater { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: repeating-linear-gradient(90deg, rgba(63,100,118,.78) 0 18px, rgba(69,107,126,.78) 18px 36px); border-top: 2px solid rgba(220,235,240,.35); transition: height 2.5s ease; z-index: 1; pointer-events: none; }
+.heat .sky { background: linear-gradient(#5a4a5a, #b0705a); }
+.heat2 .sky { background: linear-gradient(#3a2a3a, #8a3a2a); }
+
+#cast { z-index: 4; position: absolute; left: 2%; right: 2%; bottom: 7%; display: flex; justify-content: space-around; align-items: flex-end; gap: 1%; }
+.fig { position: relative; width: clamp(34px, 11%, 78px); display: flex; flex-direction: column; align-items: center; transition: transform .4s; border: none; background: none; padding: 0; }
+.fig svg { width: 100%; height: auto; display: block; }
+.fig.actor { transform: scale(1.12) translateY(-2%); z-index: 2; }
+.fig.you svg { filter: drop-shadow(0 0 0 transparent); }
+.fig .nm { font-size: 10px; line-height: 1.15; margin-top: 2px; background: rgba(0,0,0,.45); padding: 1px 4px; border-radius: 6px; text-align: center; max-width: 165%; overflow-wrap: normal; word-break: keep-all; }
+.fig .emo { position: absolute; top: -30%; left: 50%; transform: translateX(-50%); font-size: clamp(16px, 2.4vw, 24px); background: #fffdf6; border-radius: 10px; padding: 1px 5px; color: #000; box-shadow: 0 1px 0 #0003; animation: pop .35s ease-out; }
+.fig .emo:empty { display: none; }
+.targeting .fig:not(.you) { animation: bob 1.2s ease-in-out infinite; }
+.targeting .fig:not(.you) .nm { background: #d9a441; color: #111; }
+@keyframes pop { from { transform: translateX(-50%) scale(.3); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@keyframes bob { 50% { transform: translateY(-5%); } }
+
+/* ---------- panel ---------- */
+#panel { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #1c1a16; border-top: 2px solid #000; }
+#status { display: flex; align-items: center; gap: 4px 9px; padding: 5px 8px; font-size: 12.5px; background: #14120f; flex-wrap: wrap; }
+#status b { font-weight: 700; color: #fff; }
+#status .sp { flex: 1; }
+#status .ic { background: none; border: none; font-size: 16px; padding: 2px 4px; opacity: .8; }
+#tabs { display: flex; border-bottom: 1px solid #333; }
+#tabs button { flex: 1; background: none; border: none; padding: 8px 4px; color: #a9a091; position: relative; font-weight: 600; }
+#tabs button.on { color: #fff; box-shadow: inset 0 -3px 0 #d9a441; }
+#tabs button.dot::after { content: ''; position: absolute; top: 7px; right: 18%; width: 7px; height: 7px; border-radius: 50%; background: #d9a441; }
+#content { flex: 1; overflow-y: auto; padding: 10px 12px; min-height: 0; -webkit-overflow-scrolling: touch; }
+#input { flex: 0 0 auto; max-height: 52%; overflow-y: auto; border-top: 1px solid #333; padding: 8px; background: #23201b; }
+
+/* story */
+.ln { margin: 0 0 9px; line-height: 1.42; }
+.ln.event { font-weight: 650; color: #fff; }
+.ln.result { color: #d8cfbf; padding-left: 10px; border-left: 2px solid #4a4338; }
+.ln.action { color: #cfd8c8; }
+.ln.intro { color: #c8bca6; font-style: italic; }
+.ln.end { font-weight: 700; color: #f0c76a; }
+.mdiv { text-align: center; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: #7d7466; margin: 14px 0 8px; }
+
+/* ledger */
+.lsec { margin: 0 0 12px; }
+.lsec h4 { margin: 0 0 6px; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: #8d8475; }
+.lrow { background: #26231d; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; line-height: 1.35; }
+.lrow .t { font-weight: 650; }
+.lrow .s { font-size: 13px; color: #b5ab9a; }
+.lrow.new { box-shadow: inset 3px 0 0 #d9a441; }
+.pips { letter-spacing: 2px; font-size: 12px; color: #d9a441; }
+.empty { color: #7d7466; font-size: 13px; }
+
+/* notebook: dossiers */
+.dos { background: #26231d; border-radius: 9px; margin-bottom: 7px; padding: 0 10px; }
+.dos summary { padding: 9px 0; list-style: none; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; }
+.dos summary::-webkit-details-marker { display: none; }
+.dos .dn { font-weight: 700; }
+.dos .dt { grid-column: 1; font-size: 12px; color: #8d8475; }
+.dos .dk { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 11.5px; color: #d9a441; text-align: right; }
+.dsec { margin: 2px 0 8px; }
+.dsec h5 { margin: 0 0 3px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #8d8475; }
+.dl { font-size: 13.5px; line-height: 1.35; color: #ddd3c2; margin-bottom: 3px; }
+.dl .mo { font-size: 11px; color: #7d7466; margin-right: 4px; }
+.lever { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; background: #3b3222; color: #f0c76a; border-radius: 5px; padding: 1px 5px; margin-left: 4px; }
+.pnote { width: 100%; margin: 2px 0 10px; background: #1c1a16; color: #e8dfcf; border: 1px dashed #4d463a; border-radius: 7px; padding: 7px; font: inherit; font-size: 13px; resize: vertical; }
+/* notebook (old grid) */
+table.nb { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.nb th { font-weight: 600; color: #a9a091; padding: 4px 2px; font-size: 11px; }
+.nb td { border-top: 1px solid #333; padding: 2px; text-align: center; }
+.nb td.who { text-align: left; font-weight: 600; white-space: nowrap; padding-right: 6px; }
+.nb td.who small { display: block; font-weight: 400; color: #8d8475; font-size: 10.5px; }
+.nb .cell { width: 100%; min-width: 30px; height: 32px; border: none; background: #26231d; border-radius: 5px; font-size: 15px; color: #e8dfcf; }
+.nb .cell.ink { background: #3b3222; color: #f0c76a; font-weight: 800; }
+.nb .cell.dim { opacity: .3; }
+.ev { margin: 10px 0 0; }
+.ev summary { font-weight: 600; padding: 6px 0; }
+.ev li { font-size: 13px; color: #c8bca6; margin-bottom: 3px; }
+.refresher p { font-size: 13px; margin: 6px 0; color: #c8bca6; }
+.hint { font-size: 12px; color: #7d7466; margin: 6px 0 10px; }
+
+/* input */
+.prompt { font-size: 13px; color: #b5ab9a; margin: 2px 2px 8px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.btn { background: #3a352c; border: 1px solid #4d463a; border-radius: 9px; padding: 10px 8px; min-height: 42px; text-align: center; font-weight: 600; }
+.btn:active { transform: translateY(1px); }
+.btn[disabled] { opacity: .35; }
+.btn.main { background: #d9a441; color: #1a1408; border-color: #d9a441; }
+.btn.free::after { content: ' · free'; font-weight: 400; font-size: 11px; opacity: .7; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.row2 { display: flex; gap: 6px; margin-top: 6px; }
+.row2 .btn { flex: 1; }
+
+/* overlays */
+.ov { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 22px; }
+#fade { background: #000; flex-direction: column; text-align: center; opacity: 0; pointer-events: none; transition: opacity .6s; }
+#fade.on { opacity: 1; pointer-events: auto; }
+#fade h2 { font-weight: 600; letter-spacing: .14em; text-transform: uppercase; font-size: 15px; color: #c8bca6; margin: 0 0 16px; }
+#fade p { max-width: 460px; margin: 0 auto 10px; line-height: 1.5; color: #e8dfcf; }
+#fade .tap { margin-top: 22px; font-size: 12px; color: #7d7466; }
+.card { background: #1c1a16; border: 1px solid #3a352c; border-radius: 14px; max-width: 520px; width: 100%; max-height: 92vh; overflow-y: auto; padding: 20px; }
+#start { background: radial-gradient(#2a241b, #0b0a08); }
+#start h1 { margin: 0; letter-spacing: .2em; font-size: 30px; }
+#start .sub { color: #a9a091; margin: 4px 0 16px; font-size: 13px; letter-spacing: .06em; }
+#start p { line-height: 1.5; color: #d8cfbf; }
+#start label { display: block; font-size: 12px; color: #a9a091; margin: 10px 0 4px; }
+#start input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #4d463a; background: #26231d; color: #fff; font: inherit; }
+#end { background: rgba(0,0,0,.82); }
+#end h2 { margin: 0 0 6px; }
+#end .score { font-size: 34px; font-weight: 800; color: #f0c76a; }
+#end table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+#end td { padding: 4px 2px; border-top: 1px solid #333; vertical-align: top; }
+#end td.r { text-align: right; }
+#end .why { font-size: 12px; color: #a9a091; }
+#end details { margin: 10px 0; font-size: 12.5px; }
+#end .rolls { max-height: 200px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 11.5px; color: #b5ab9a; }
+.hidden { display: none !important; }
+
+@media (orientation: landscape) {
+  #app { flex-direction: row; }
+  #scene { flex: 2 1 0; height: 100%; }
+  #panel { flex: 1 1 0; min-width: 290px; max-width: 460px; border-top: none; border-left: 2px solid #000; }
+  #cast { bottom: 9%; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .btn { min-height: 34px; padding: 6px 8px; font-size: 14px; }
+  #tabs button { padding: 5px 4px; }
+  #status { font-size: 12px; padding: 3px 8px; }
+  .prompt { margin-bottom: 5px; }
+  #content { padding: 8px 10px; font-size: 14px; }
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene">
+    <div class="sky"></div><div class="sun"></div>
+    <div class="ship"><div class="sail"></div><div class="mast"></div><div class="hull"></div></div>
+    <div class="sea"></div><div class="pier"></div><div id="tidewater"></div>
+    <div id="cast"></div>
+  </div>
+  <div id="panel">
+    <div id="status"></div>
+    <div id="tabs">
+      <button data-tab="story" class="on">Story</button>
+      <button data-tab="ledger">Ledger</button>
+      <button data-tab="notebook">Notebook</button>
+    </div>
+    <div id="content"></div>
+    <div id="input"></div>
+  </div>
+</div>
+
+<div id="fade" class="ov"></div>
+
+<div id="start" class="ov">
+  <div class="card">
+    <h1>VELMORA</h1>
+    <div class="sub">ACT 1 · THE DOCKS · PROTOTYPE</div>
+    <p>You are a street urchin on the Saltreach docks, twelve years old, with three coins and one debt. Build a name (reputation 12) before you turn fifteen. Stay small too long and the tide will come for you.</p>
+    <p>Every month brings one event and two actions. Everyone you meet has a hidden nature. Every debt comes due.</p>
+    <label for="pname">Your name</label>
+    <input id="pname" maxlength="18" placeholder="Scritch">
+    <label for="pseed">Seed (same seed, same city)</label>
+    <input id="pseed" inputmode="numeric" maxlength="9">
+    <div class="row2" style="margin-top:16px"><button class="btn main" id="begin">Begin</button></div>
+  </div>
+</div>
+
+<div id="end" class="ov hidden"><div class="card" id="endcard"></div></div>
+
+<script>
+// ===================== VELMORA ENGINE =====================
+// Pure game logic. No DOM. Every outcome is decided here; the UI only displays.
+
+const CONFIG = {
+  actionsPerTurn: 2,
+  startCoin: 3, startHeat: 0, startRep: 1, startAge: 12,
+  maxMonths: 36,            // act ends when you turn 15
+  winRep: 12,               // rep needed to outgrow the docks
+  workCoin: 1, jobBonus: 2,
+  favorCost: 1,
+  debtClock: 6,             // months before a favor you owe goes bad
+  negotiateMonths: 2,
+  bribeStart: 1, bribeGrowth: 1, bribeQuiet: 3,
+  offerCoin: 5,
+  strikeHeat: 1, failHeat: 1, heatDecay: 1,
+  baselessPenalty: 0.1, baselessHeat: 0,  // a strike with nothing behind it
+  revengeChance: 0.2, revengeAfter: 3,     // someone you ran off coming back
+  feudFatal: 0.5,                         // a blood feud's first move can kill
+  sergeantFailHeat: 3,
+  arrestAt: 6, arrestPerHeat: 0.10,
+  witnessChance: 0.35,
+  callChance: 0.3,
+  buyoutBase: 5,            // coin to be released from a favor instead of doing it
+  scoutSeen: 0.25, scoutPay: 0.3,          // the cost of looking
+  scoutInsight: 0.4, scoutLever: 0.25, scoutForesight: 0.35, // what you learn
+  tideBarEvery: 3,          // the reputation bar rises 1 point every N months
+  tideChance: 0.1,          // Reckoning chance per point of tide, each month
+  reckonBase: 0.2, reckonPerFavor: 0.12, reckonLeverage: 0.25, reckonPerRep: 0.03, reckonPerPower: 0.04,
+};
+
+// Everything specific to the current act. The Reckoning and the tide read from here,
+// so another start (the noble house, the barracks) only swaps this object.
+const ACT = {
+  id: 'docks',
+  sphere: 'the docks',
+  crowd: 'Every kid on the pier',
+  reckonBid: (c) => `${c.name} makes a bid to run ${ACT.sphere}.`,
+};
+
+const TYPES = ['grudge', 'loyalist', 'broker', 'climber', 'zealot'];
+const TYPE_INFO = {
+  grudge:   { name: 'Grudge-holder', short: 'Grudge', blurb: 'Never forgets a slight. What you owe them comes due fast, and an unpaid debt becomes a vendetta. Their faces never lie.' },
+  loyalist: { name: 'Loyalist',      short: 'Loyal',  blurb: 'Patient with what you owe and warm to kindness. Shows little. Betray them once and they never come back.' },
+  broker:   { name: 'Broker',        short: 'Broker', blurb: 'Never holds a secret for long; sells it on. Their smiles mean very little.' },
+  climber:  { name: 'Climber',       short: 'Climb',  blurb: 'Watches who is rising. Calls in favors when you are weakest. Always interested.' },
+  zealot:   { name: 'Zealot',        short: 'Zealot', blurb: 'Acts on principle. Takes no bribes and tells what they know instead of trading it.' },
+};
+const EVIDENCE = {
+  grudge:   ['Brought up a slight from two winters ago.', 'Still won\'t speak to a kid who crossed them last year.', 'Keeps a tally of who owes what, scratched into a beam.', 'Spat when a rival\'s name came up.'],
+  loyalist: ['Paid back a small debt without being asked.', 'Defended an absent friend in an argument.', 'Has worked for the same people for years.', 'Shared their bread with a kid who had none.'],
+  broker:   ['Seen talking with three different crews in one night.', 'Knew about a Watch raid before it happened.', 'Trades rumors at the tavern for drinks.', 'Smiled at someone, then sold them out an hour later.'],
+  climber:  ['Asked a lot of questions about who\'s rising.', 'Dropped an old friend when a better one came along.', 'Always stands closest to whoever\'s in charge.', 'Called in a debt the day the man was down on his luck.'],
+  zealot:   ['Turned down a bribe, loudly.', 'Lectured a pickpocket about honor.', 'Gives to the chapel even when they have nothing.', 'Told the truth when a lie would have been easier.'],
+};
+const NAMES = ['Wren', 'Dace', 'Tobin', 'Mags', 'Pell', 'Sorrel', 'Kit', 'Brannoc', 'Ivo', 'Nell', 'Rook', 'Tamsin', 'Garrow', 'Hesper', 'Moss', 'Cobb', 'Lark', 'Ferro', 'Jory', 'Bede'];
+const ROLES = [
+  { role: 'fence',     prefix: 'Old ',     title: 'the fence who took you in', power: 6, disp: 2 },
+  { role: 'crew',      prefix: '',         title: 'runs the pickpocket crew',  power: 5, disp: 0 },
+  { role: 'bruiser',   prefix: '',         title: 'the biggest fists on the pier', power: 6, disp: -1 },
+  { role: 'informant', prefix: '',         title: 'always knows things first', power: 3, disp: 0 },
+  { role: 'sergeant',  prefix: 'Sgt. ',    title: 'sergeant of the Watch',     power: 8, disp: 0 },
+  { role: 'priest',    prefix: 'Brother ', title: 'keeps the seamen\'s chapel', power: 4, disp: 1 },
+];
+const WANTS = {
+  fence: 'wants to stay out of the cells and keep the goods moving',
+  crew: 'wants to run the docks',
+  bruiser: 'wants to be feared, and paid for it',
+  informant: 'wants coin, from anyone',
+  sergeant: 'wants a promotion off the docks',
+  priest: 'wants the chapel roof fixed before winter',
+};
+const TIE_WORDS = { likes: 'is fond of', fears: 'is afraid of', hates: 'hates' };
+
+const SECRETS = {
+  fence: 'fences stolen goods for the Watch',
+  crew: 'skims from the crew\'s own take',
+  bruiser: 'breaks legs for the Harbor Office',
+  informant: 'sells names to the Watch',
+  sergeant: 'takes a cut from every fence on the docks',
+  priest: 'hides smuggled cargo in the chapel crypt',
+};
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- helpers ----------
+function roll(S, what, chance) {
+  const v = S.rng();
+  const ok = v < chance;
+  S.rolls.push({ m: S.month, what, roll: Math.floor(v * 100), need: Math.round(chance * 100), ok });
+  return ok;
+}
+function rnd(S) { return S.rng(); }
+function pick(S, arr) { return arr[Math.floor(S.rng() * arr.length)]; }
+function shuffle(S, arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(S.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function npc(S, id) { return S.npcs.find(n => n.id === id); }
+function byRole(S, role) { return S.npcs.find(n => n.role === role); }
+function active(S) { return S.npcs.filter(n => n.status === 'active'); }
+function nm(n) { return n ? n.name : 'someone'; }
+function say(S, text, kind) { S.log.push({ m: S.month, text, kind: kind || 'text' }); }
+function news(S, text) { S.news.push(text); }
+function reason(S, n, text) { S.reasons.push({ m: S.month, npc: n.id, text }); }
+function nextId(S) { return ++S.idc; }
+
+function faceFor(n) {
+  const d = n.disp;
+  if (d <= -6) return 'incensed';
+  if (d <= -3) return 'angry';
+  if (d <= -1) return 'wary';
+  if (d <= 1) return 'neutral';
+  if (d <= 4) return 'pleasant';
+  return 'jubilant';
+}
+
+// Emoji tells: what the face shows in the moment, filtered by type.
+function tell(S, n, d) {
+  let e = d > 0 ? '😊' : d < 0 ? '💢' : '🤔';
+  const v = rnd(S);
+  if (n.type === 'broker' && d < 0 && v < 0.5) e = '😊';
+  else if (n.type === 'loyalist' && v < 0.5) e = '';
+  else if (n.type === 'climber' && v < 0.3) e = '👀';
+  n.emoji = e;
+}
+
+function adj(S, n, d, why) {
+  let eff = d;
+  if (d < 0 && n.type === 'grudge') eff = Math.round(d * 1.5);
+  if (d > 0 && n.type === 'loyalist') eff = n.betrayed ? 0 : Math.round(d * 1.5);
+  n.disp = clamp(n.disp + eff, -10, 10);
+  if (n.type === 'loyalist' && n.disp <= -4) n.betrayed = true;
+  tell(S, n, eff);
+  if (why) { reason(S, n, why + ` (${eff >= 0 ? '+' : ''}${eff})`); history(S, n, why); }
+  return eff;
+}
+
+function evidence(S, n) {
+  const pool = EVIDENCE[n.type].filter(t => !n.evidence.includes(t));
+  if (!pool.length) return null;
+  const t = pick(S, pool);
+  n.evidence.push(t);
+  S.dirty.notebook = true;
+  return t;
+}
+
+// Learn one new fact about someone: a trait, a tie, or what they want.
+function learnFact(S, n) {
+  const pool = [];
+  if (EVIDENCE[n.type].some(t => !n.evidence.includes(t))) pool.push('trait', 'trait');
+  n.ties.forEach((t, i) => { if (!t.known) pool.push('tie' + i); });
+  if (!n.wantKnown) pool.push('want');
+  if (!pool.length) return null;
+  const k = pick(S, pool);
+  S.dirty.notebook = true;
+  if (k === 'trait') return evidence(S, n);
+  if (k === 'want') { n.wantKnown = true; return `${n.name} ${n.want}.`; }
+  const t = n.ties[+k.slice(3)]; t.known = true;
+  return `${n.name} ${TIE_WORDS[t.kind]} ${npc(S, t.other).name}.`;
+}
+function levers(S, n) { return n.ties.filter(t => t.known && t.kind !== 'likes').length + (n.wantKnown ? 1 : 0); }
+function history(S, n, text) { n.history.push({ m: S.month, text }); S.dirty.notebook = true; }
+
+function ledger(S, kind, f) { return S.ledger.filter(e => e.kind === kind && (!f || f(e))); }
+function addLedger(S, e) { e.id = nextId(S); e.isNew = true; S.ledger.push(e); S.dirty.ledger = true; return e; }
+function removeLedger(S, e) { S.ledger = S.ledger.filter(x => x !== e); S.dirty.ledger = true; }
+
+function createPlot(S, n, why, delay) {
+  if (S.plots.some(p => p.npc === n.id)) return;
+  S.plots.push({ npc: n.id, due: S.month + (delay || (1 + Math.floor(rnd(S) * 2))), why });
+  reason(S, n, 'Began plotting against you: ' + why);
+}
+
+// ---------- setup ----------
+function newGame(seed, playerName) {
+  const S = {
+    seed, rng: mulberry32(seed), idc: 0,
+    player: playerName || 'Scritch',
+    month: 1, age: CONFIG.startAge,
+    coin: CONFIG.startCoin, heat: CONFIG.startHeat, rep: CONFIG.startRep,
+    actions: CONFIG.actionsPerTurn,
+    npcs: [], ledger: [], plots: [], knownPlots: [],
+    log: [], news: [], rolls: [], reasons: [],
+    event: null, over: null, shield: 0, bonusWork: 0, struck: false, streak: 0, tide: 0, reckonings: 0,
+    dirty: { ledger: false, notebook: false, story: false },
+  };
+  const names = shuffle(S, NAMES);
+  ROLES.forEach((r, i) => {
+    const type = pick(S, TYPES);
+    const n = {
+      id: i + 1, role: r.role, name: r.prefix + names[i], title: r.title,
+      type, power: r.power, disp: r.disp, status: 'active', jail: 0,
+      dirty: rnd(S) < 0.5, evidence: [], inked: false, scouted: 0, betrayed: false, emoji: '',
+      parts: {
+        skin: Math.floor(rnd(S) * 5), hair: Math.floor(rnd(S) * 6), hat: Math.floor(rnd(S) * 5),
+        shirt: Math.floor(rnd(S) * 8), height: Math.floor(rnd(S) * 3),
+      },
+    };
+    if (r.role === 'sergeant') n.parts.hat = 5; // Watch helmet
+    if (r.role === 'priest') n.parts.hat = 6;   // cowl
+    S.npcs.push(n);
+  });
+  // who likes, fears and hates whom: levers the player can learn and use
+  for (const n of S.npcs) {
+    const others = shuffle(S, S.npcs.filter(o => o.id !== n.id));
+    n.ties = [
+      { kind: 'likes', other: others[0].id, known: false },
+      { kind: rnd(S) < 0.5 ? 'fears' : 'hates', other: others[1].id, known: false },
+    ];
+    n.want = WANTS[n.role]; n.wantKnown = false;
+    n.history = []; n.insights = []; n.foresight = []; n.secretFound = false;
+  }
+  const fence = byRole(S, 'fence');
+  addLedger(S, { kind: 'oweFavor', npc: fence.id, clock: debtClockFor(fence), amount: 1,
+    text: `${fence.name} took you in off the street. You owe a favor, to be named when it suits.` });
+  say(S, `Velmora. The Saltreach docks. You are ${S.player}, twelve years old, and you have three coins to your name.`, 'intro');
+  say(S, `Build a name on these docks (reputation ${CONFIG.winRep}) before you turn 15. Every debt comes due.`, 'intro');
+  startMonth(S);
+  return S;
+}
+
+function debtClockFor(n) {
+  if (n.type === 'grudge') return CONFIG.debtClock - 2;
+  if (n.type === 'loyalist') return CONFIG.debtClock + 2;
+  return CONFIG.debtClock;
+}
+
+// ---------- month flow ----------
+function startMonth(S) {
+  S.actions = CONFIG.actionsPerTurn;
+  S.bonusWork = 0;
+  S.ledger.forEach(e => { e.isNew = false; });
+  S.event = makeEvent(S);
+  if (S.event) {
+    say(S, S.event.text, 'event');
+    S.event.actors.forEach(id => { const n = npc(S, id); if (n) n.emoji = ''; });
+  }
+}
+
+function makeEvent(S) {
+  // a matured plot always comes first
+  const due = S.plots.find(p => p.due <= S.month && npc(S, p.npc).status === 'active');
+  if (due) { S.plots = S.plots.filter(p => p !== due); return evPlot(S, due); }
+
+  if (S.month === 1) { const e = evOffer(S); if (e) return e; }
+
+  // the rising tide: the longer you stay below the bar, the likelier your do-or-die moment
+  if (S.tide > 0 && roll(S, 'the Reckoning comes', S.tide * CONFIG.tideChance)) { const e = evReckoning(S); if (e) return e; }
+
+  // a creditor calling in a favor
+  for (const e of ledger(S, 'oweFavor')) {
+    const c = npc(S, e.npc);
+    if (c.status !== 'active') continue;
+    let chance = e.clock <= 1 || c.callNext ? 0.95 : CONFIG.callChance;
+    c.callNext = false;
+    if (c.type === 'climber' && (S.coin <= 1 || S.heat >= 3)) chance = 0.85; // worst moment, on purpose
+    if (roll(S, `${c.name} calls in the favor?`, chance)) { const ev = evCall(S, e); if (ev) return ev; }
+  }
+  // blackmail
+  for (const e of ledger(S, 'leverageOnYou')) {
+    const h = npc(S, e.npc);
+    if (h.status !== 'active' || e.standoff || h.type === 'zealot') continue;
+    if (e.quiet <= 0) return evBlackmail(S, e);
+  }
+  const opts = [];
+  if (byRole(S, 'sergeant').status === 'active' && offerTargets(S).length) opts.push(evOffer);
+  const b = byRole(S, 'bruiser');
+  if (b.status === 'active' && b.disp <= 1 && S.lastEvent !== 'shakedown') opts.push(evShakedown);
+  opts.push(evJob);
+  if (S.month > 2) opts.push(evQuiet);
+  const f = pick(S, opts);
+  return f(S);
+}
+
+function offerTargets(S) { return active(S).filter(n => ['crew', 'bruiser', 'informant'].includes(n.role)); }
+
+function evOffer(S) {
+  const s = byRole(S, 'sergeant');
+  const ts = offerTargets(S);
+  if (s.status !== 'active' || !ts.length) return null;
+  const t = pick(S, ts);
+  S.lastEvent = 'offer';
+  return {
+    kind: 'offer', actors: [s.id, t.id], data: { s: s.id, t: t.id },
+    text: `A merchant's purse went missing at the fish market. ${s.name} is offering ${CONFIG.offerCoin} coin for a name. You saw ${t.name} do it.`,
+    choices: [
+      { key: 'sell', label: `Sell ${t.name}'s name` },
+      { key: 'warn', label: `Warn ${t.name}` },
+      { key: 'ignore', label: 'Stay out of it' },
+    ],
+  };
+}
+
+function evCall(S, entry) {
+  const c = npc(S, entry.npc);
+  const targets = active(S).filter(n => n.id !== c.id && n.role !== 'sergeant');
+  if (!targets.length) return null;
+  const t = pick(S, targets);
+  S.lastEvent = 'call';
+  const demand = {
+    crew: `Lift something from ${t.name}'s crew and make sure they know I sent you.`,
+    bruiser: `Spoil ${t.name}'s next collection. Let them know who's behind it.`,
+    informant: `Feed ${t.name} a lie they'll repeat. I want them embarrassed.`,
+    fence: `Steer a buyer away from ${t.name}. Make it obvious.`,
+    priest: `Tell the Watch what ${t.name} keeps in that chapel. Loudly.`,
+  }[t.role] || `Cross ${t.name} for me, and make sure they know it.`;
+  const choices = [{ key: 'comply', label: `Do it (cross ${t.name})` }, { key: 'refuse', label: 'Refuse' }];
+  if (!entry.negotiated) choices.push({ key: 'negotiate', label: `Ask for ${CONFIG.negotiateMonths} more months` });
+  choices.push({ key: 'offer', label: 'Offer coin instead' });
+  return {
+    kind: 'call', actors: [c.id, t.id], data: { e: entry.id, c: c.id, t: t.id },
+    text: `${c.name} calls in your favor. "${demand}"`, choices,
+  };
+}
+
+function evBlackmail(S, entry) {
+  const h = npc(S, entry.npc);
+  S.lastEvent = 'blackmail';
+  const choices = [];
+  if (S.coin >= entry.price) choices.push({ key: 'pay', label: `Pay ${entry.price} coin` });
+  choices.push({ key: 'refuse', label: 'Refuse' });
+  const hold = ledger(S, 'leverageYouHold', x => x.npc === h.id)[0];
+  if (hold) choices.push({ key: 'counter', label: 'Remind them what you know' });
+  return {
+    kind: 'blackmail', actors: [h.id], data: { e: entry.id },
+    text: `${h.name} finds you alone. "I know ${entry.secret} Quiet costs ${entry.price} coin."`, choices,
+  };
+}
+
+function evShakedown(S) {
+  const b = byRole(S, 'bruiser');
+  S.lastEvent = 'shakedown';
+  const choices = [];
+  if (S.coin >= 1) choices.push({ key: 'pay', label: 'Pay 1 coin' });
+  choices.push({ key: 'refuse', label: 'Refuse' });
+  const owed = ledger(S, 'owedFavor', e => npc(S, e.npc).status === 'active');
+  if (owed.length) choices.push({ key: 'callin', label: `Call in ${npc(S, owed[0].npc).name}'s favor` });
+  return {
+    kind: 'shakedown', actors: [b.id], data: { b: b.id },
+    text: `${b.name} is collecting a "dock tax": one coin from every kid on the pier.`, choices,
+  };
+}
+
+function evJob(S) {
+  const c = byRole(S, 'crew');
+  S.lastEvent = 'job';
+  const choices = [{ key: 'take', label: 'Plan to work it yourself' }];
+  if (c.status === 'active') choices.push({ key: 'tip', label: `Tip off ${c.name}'s crew` });
+  return {
+    kind: 'job', actors: c.status === 'active' ? [c.id] : [], data: { c: c.id },
+    text: 'A spice ship is docking this month. Every merchant will need porters and runners.', choices,
+  };
+}
+
+function evQuiet(S) {
+  S.lastEvent = 'quiet';
+  if (!active(S).length) return { kind: 'quiet', actors: [], data: { n: 0 }, text: 'A quiet month. The docks feel empty.', choices: [{ key: 'ok', label: 'Go about your business' }] };
+  const n = pick(S, active(S));
+  return {
+    kind: 'quiet', actors: [n.id], data: { n: n.id },
+    text: `A quiet month on the docks. ${n.name} is around, watching the boats come in.`,
+    choices: [{ key: 'ok', label: 'Go about your business' }],
+  };
+}
+
+function reckonChallenger(S) {
+  const pool = active(S).filter(n => n.role !== 'sergeant');
+  if (!pool.length) return null;
+  return pool.slice().sort((a, b) => (b.power - a.power) || (a.disp - b.disp))[0];
+}
+function reckonOdds(S, c) {
+  const favors = ledger(S, 'owedFavor', e => e.npc !== c.id && npc(S, e.npc).status === 'active').length;
+  const hold = ledger(S, 'leverageYouHold', e => e.npc === c.id).length ? CONFIG.reckonLeverage : 0;
+  return clamp(CONFIG.reckonBase + favors * CONFIG.reckonPerFavor + hold + S.rep * CONFIG.reckonPerRep - (c.power - 5) * CONFIG.reckonPerPower, 0.05, 0.9);
+}
+function evReckoning(S) {
+  const c = reckonChallenger(S);
+  if (!c) return null;
+  S.lastEvent = 'reckoning';
+  return {
+    kind: 'reckoning', actors: [c.id], data: { c: c.id },
+    text: `${ACT.reckonBid(c)} ${ACT.crowd} has to pick a side, and everyone is watching you.`,
+    choices: [
+      { key: 'stand', label: `Stand against ${c.name}` },
+      { key: 'join', label: `Join ${c.name}` },
+      { key: 'down', label: 'Keep your head down' },
+    ],
+  };
+}
+
+function evPlot(S, p) {
+  const n = npc(S, p.npc);
+  S.lastEvent = 'plot';
+  return {
+    kind: 'plot', actors: [n.id], data: { n: n.id, why: p.why },
+    text: `${n.name} makes a move against you.`,
+    choices: [{ key: 'ok', label: 'Brace yourself' }],
+  };
+}
+
+function resolveEvent(S, key) {
+  const ev = S.event; if (!ev || S.over) return;
+  const d = ev.data;
+  if (ev.kind === 'offer') {
+    const s = npc(S, d.s), t = npc(S, d.t);
+    if (key === 'sell') {
+      S.coin += CONFIG.offerCoin; adj(S, s, 2, 'You sold him a name');
+      say(S, `${s.name} pays ${CONFIG.offerCoin} coin and goes looking for ${t.name}.`, 'result');
+      if (roll(S, `Watch catches ${t.name}`, 0.6)) { t.status = 'jailed'; t.jail = 3; say(S, `${t.name} is dragged off to the cells.`, 'result'); }
+      else say(S, `${t.name} slips the Watch this time.`, 'result');
+      if (roll(S, `${t.name} learns who sold them`, 0.35)) { adj(S, t, -5, 'Learned you sold their name to the Watch'); say(S, `Word gets back to ${t.name} that it was you.`, 'result'); }
+      if (!ledger(S, 'leverageOnYou', e => e.npc === s.id).length)
+        addLedger(S, { kind: 'leverageOnYou', npc: s.id, audience: t.id, secret: `you sold ${t.name}'s name to the Watch.`, price: CONFIG.bribeStart + 1, paid: 0, quiet: 2 });
+    } else if (key === 'warn') {
+      adj(S, t, 2, 'You warned them about the Watch'); adj(S, s, -1, 'You held back a name');
+      if (!ledger(S, 'owedFavor', e => e.npc === t.id).length)
+        addLedger(S, { kind: 'owedFavor', npc: t.id, text: `You warned ${t.name} about the Watch.` });
+      say(S, `${t.name} owes you one.`, 'result');
+      if (roll(S, `someone else sells ${t.name}`, 0.25)) { t.status = 'jailed'; t.jail = 2; say(S, `Someone else sold ${t.name} anyway. They're in the cells.`, 'result'); }
+    } else {
+      say(S, 'You keep your head down.', 'result');
+      if (roll(S, `someone else sells ${t.name}`, 0.4)) { t.status = 'jailed'; t.jail = 2; say(S, `Someone else sold ${t.name}. They're in the cells.`, 'result'); }
+    }
+  } else if (ev.kind === 'call') {
+    const e = S.ledger.find(x => x.id === d.e), c = npc(S, d.c), t = npc(S, d.t);
+    if (key === 'comply') {
+      e.amount -= 1;
+      if (e.amount <= 0) removeLedger(S, e); else { e.clock = 3; S.dirty.ledger = true; }
+      adj(S, c, 2, 'You paid what you owed');
+      t.power = Math.max(0, t.power - 1);
+      S.heat += 1; S.rep += 1;
+      say(S, `You do it. ${c.name} nods once.${e.amount > 0 ? ' "One more, remember."' : ' Your debt is paid.'}`, 'result');
+      if (roll(S, `${t.name} learns it was you`, 0.5)) { adj(S, t, -4, `You crossed them for ${c.name}`); say(S, `${t.name} knows it was you.`, 'result'); }
+    } else if (key === 'refuse') {
+      removeLedger(S, e);
+      adj(S, c, -4, 'You refused the favor you owed');
+      createPlot(S, c, 'You refused the favor you owed');
+      say(S, `${c.name} looks at you for a long moment, then walks away.`, 'result');
+    } else if (key === 'offer') {
+      ev.choices = ev.choices.filter(ch => ch.key !== 'offer');
+      if (c.type === 'loyalist') {
+        adj(S, c, -1, 'You offered coin in place of loyalty');
+        evidenceFact(S, c, 'Refused coin in place of a favor owed.');
+        say(S, `${c.name} looks at the coins, then at you. "I didn't take you in for money." The offer is refused.`, 'result');
+      } else {
+        const price = buyoutPrice(S, c);
+        e.offerPrice = price;
+        const extra = c.type === 'grudge' ? ' "And I\'ll remember you paid instead."' : c.type === 'climber' && S.heat >= 3 ? ' "You\'re in no position to haggle."' : '';
+        say(S, `${c.name} names a price: ${price} coin.${extra}`, 'result');
+        ev.choices.unshift({ key: 'buy', label: `Pay ${price} coin`, disabled: S.coin < price });
+      }
+      return;
+    } else if (key === 'buy') {
+      S.coin -= e.offerPrice; c.buyouts = (c.buyouts || 0) + 1;
+      e.amount -= 1;
+      if (e.amount <= 0) removeLedger(S, e); else { e.clock = 3; S.dirty.ledger = true; }
+      if (c.type === 'grudge') adj(S, c, -1, 'You paid instead of doing what you owed');
+      else { tell(S, c, c.type === 'broker' ? 1 : 0); reason(S, c, `Took ${e.offerPrice} coin in place of the favor`); }
+      say(S, `You count out ${e.offerPrice} coin. ${c.name} takes it.${e.amount > 0 ? ' One favor still stands.' : ' You owe nothing more.'} Next time, buying your way out will cost double.`, 'result');
+    } else if (key === 'negotiate') {
+      e.clock += CONFIG.negotiateMonths; e.amount = 2; e.negotiated = true; S.dirty.ledger = true;
+      adj(S, c, -1, 'You asked for more time');
+      say(S, `"Fine. But a promise put off costs double." You now owe ${c.name} two favors.`, 'result');
+    }
+  } else if (ev.kind === 'blackmail') {
+    const e = S.ledger.find(x => x.id === d.e), h = npc(S, e.npc);
+    if (key === 'pay') {
+      S.coin -= e.price; e.paid += 1; e.price += CONFIG.bribeGrowth; e.quiet = CONFIG.bribeQuiet; S.dirty.ledger = true;
+      adj(S, h, 1, 'You paid for their silence');
+      say(S, `${h.name} pockets the coin. "Same time next season." The price will be ${e.price} next time.`, 'result');
+    } else if (key === 'refuse') {
+      expose(S, e); adj(S, h, -1, 'You refused to pay');
+    } else if (key === 'counter') {
+      const hold = ledger(S, 'leverageYouHold', x => x.npc === h.id)[0];
+      e.standoff = true; hold.standoff = true; S.dirty.ledger = true;
+      tell(S, h, -1);
+      say(S, `You mention what you know: that ${h.name} ${hold.secret}. A long silence. Neither of you will talk now.`, 'result');
+    }
+  } else if (ev.kind === 'shakedown') {
+    const b = npc(S, d.b);
+    if (key === 'pay') { S.coin -= 1; adj(S, b, 1, 'You paid the dock tax'); say(S, 'You pay. Everyone pays.', 'result'); }
+    else if (key === 'refuse') {
+      if (S.shield > 0) { S.shield = 0; say(S, `${b.name} comes for you, but someone you called in is standing beside you. ${b.name} backs off.`, 'result'); adj(S, b, -1, 'You refused, with backup'); S.rep += 1; }
+      else { const lost = Math.min(2, S.coin); S.coin -= lost; S.rep = Math.max(0, S.rep - 1); adj(S, b, -1, 'You refused the dock tax'); say(S, `${b.name} takes it out of you, and ${lost} coin besides.`, 'result'); }
+    } else if (key === 'callin') {
+      const e = ledger(S, 'owedFavor', x => npc(S, x.npc).status === 'active')[0], h = npc(S, e.npc);
+      removeLedger(S, e); adj(S, b, -1, 'You brought backup to the dock tax'); S.rep += 1;
+      say(S, `${h.name} stands beside you while you refuse. ${b.name} lets it go. That favor is spent.`, 'result');
+    }
+  } else if (ev.kind === 'job') {
+    if (key === 'take') { S.bonusWork = CONFIG.jobBonus; say(S, `Work pays ${CONFIG.workCoin + CONFIG.jobBonus} coin this month.`, 'result'); }
+    else {
+      const c = npc(S, d.c); adj(S, c, 2, 'You tipped their crew to the ship');
+      if (!ledger(S, 'owedFavor', e => e.npc === c.id).length) addLedger(S, { kind: 'owedFavor', npc: c.id, text: `You tipped ${c.name}'s crew to the spice ship.` });
+      say(S, `${c.name}'s crew works the ship all week. ${c.name} owes you one.`, 'result');
+    }
+  } else if (ev.kind === 'quiet') {
+    const n = npc(S, d.n);
+    if (n && roll(S, `you notice something about ${n.name}`, 0.6)) { const t = learnFact(S, n); if (t) say(S, `You notice something: ${t}`, 'result'); }
+  } else if (ev.kind === 'reckoning') {
+    const c = npc(S, d.c);
+    S.reckonings += 1;
+    if (key === 'stand') {
+      const odds = reckonOdds(S, c);
+      const allies = ledger(S, 'owedFavor', e => e.npc !== c.id && npc(S, e.npc).status === 'active');
+      const hold = ledger(S, 'leverageYouHold', e => e.npc === c.id)[0];
+      allies.forEach(e => removeLedger(S, e));
+      if (hold) removeLedger(S, hold);
+      const names = allies.map(e => npc(S, e.npc).name);
+      if (names.length) say(S, `You call in everything you're owed. ${names.join(', ')} stand with you.`, 'result');
+      if (hold) say(S, `And you let it be known that ${c.name} ${hold.secret}.`, 'result');
+      if (roll(S, `you win the Reckoning against ${c.name}`, odds)) {
+        S.rep += 3; S.tide = 0;
+        c.power = Math.max(0, c.power - 3); adj(S, c, -4, 'You beat them in the Reckoning');
+        say(S, `It holds. ${c.name}'s bid collapses, and ${ACT.sphere} remember who stopped it.`, 'result');
+        if (c.power <= 0) { c.status = 'gone'; news(S, `${c.name} has left ${ACT.sphere} for good.`); }
+      } else {
+        const lost = Math.ceil(S.coin * 0.75); S.coin -= lost; S.rep = Math.max(0, S.rep - 2); S.heat += 2;
+        S.tide = Math.max(0, S.tide - 2);
+        adj(S, c, -6, 'You stood against them in the Reckoning');
+        createPlot(S, c, 'You stood against them in the Reckoning', 2);
+        say(S, `It isn't enough. ${c.name} wins, and makes an example of you: ${lost} coin gone, your name dragged down, and an enemy for life.`, 'result');
+      }
+    } else if (key === 'join') {
+      S.tide = 0; c.power = Math.min(10, c.power + 1);
+      adj(S, c, 3, 'You joined them in the Reckoning');
+      const ex = ledger(S, 'oweFavor', e => e.npc === c.id)[0];
+      if (ex) { ex.amount += 2; ex.clock = Math.min(ex.clock, 3); S.dirty.ledger = true; }
+      else addLedger(S, { kind: 'oweFavor', npc: c.id, clock: 3, amount: 2, negotiated: true, text: `You joined ${c.name} when they took over. You're theirs now.` });
+      say(S, `You stand with ${c.name}. You're safe, and you're theirs: you owe them two favors, and they'll want them soon.`, 'result');
+    } else {
+      const lost = Math.floor(S.coin / 2); S.coin -= lost; c.power = Math.min(10, c.power + 2);
+      say(S, `${c.name} takes ${ACT.sphere} anyway and squeezes everyone. You lose ${lost} coin, and nothing has changed for you.`, 'result');
+    }
+  } else if (ev.kind === 'plot') {
+    const n = npc(S, d.n);
+    n.plotsDone = (n.plotsDone || 0) + 1;
+    if (S.shield > 0) {
+      S.shield = 0; say(S, `It goes nowhere. Someone you called in was watching your back. It was ${n.name}.`, 'result');
+      S.knownPlots = S.knownPlots.filter(x => x !== n.id);
+    } else if (((n.feud && n.power >= playerPower(S) && roll(S, `${n.name}'s feud turns deadly`, CONFIG.feudFatal)) || ((n.plotsDone || 0) >= 2 && n.power >= 6 && n.disp <= -8 && roll(S, `${n.name}'s move is fatal`, 0.3)))) {
+      endGame(S, 'killed', `${n.name} catches you alone on the night tide. You are found in the harbor in the morning.`);
+    } else {
+      const lost = Math.min(S.coin, 3); S.coin -= lost; S.rep = Math.max(0, S.rep - 2); S.heat += 2;
+      say(S, `${n.name} frames you for a theft on the quay. You lose ${lost} coin, the Watch takes an interest, and the docks think less of you.`, 'result');
+      S.knownPlots = S.knownPlots.filter(x => x !== n.id);
+    }
+  }
+  S.event = null;
+  checkWin(S);
+}
+
+function buyoutPrice(S, c) {
+  let p = CONFIG.buyoutBase;
+  if (c.type === 'grudge' || c.type === 'climber') p = Math.round(p * 1.5);
+  if (c.type === 'climber' && S.heat >= 3) p += 2;
+  return p * Math.pow(2, c.buyouts || 0);
+}
+
+function expose(S, e) {
+  const h = npc(S, e.npc), a = npc(S, e.audience);
+  removeLedger(S, e);
+  if (a && a.status !== 'gone') {
+    adj(S, a, -5, `${h.name} told them ${e.secret}`);
+    say(S, `${h.name} tells ${a.name} that ${e.secret}`, 'result');
+    if (a.role === 'sergeant') { S.heat += 3; say(S, 'The Watch will be looking at you now.', 'result'); }
+  }
+}
+
+// ---------- actions ----------
+const ACTIONS = {
+  work:   { label: 'Work',    target: false },
+  scout:  { label: 'Scout',   target: true },
+  favor:  { label: 'Favor',   target: true },
+  strike: { label: 'Strike',  target: true },
+  pay:    { label: 'Pay',     target: 'ledger' },
+  callin: { label: 'Call in', target: 'ledger', free: true },
+};
+
+function canAct(S, a, n) {
+  if (S.over || S.event) return false;
+  if (a === 'callin') return ledger(S, 'owedFavor', e => npc(S, e.npc).status === 'active').length > 0;
+  if (S.actions <= 0) return false;
+  if (a === 'pay') return payables(S).length > 0;
+  if (a === 'favor' && n) return n.type === 'zealot' || S.coin >= CONFIG.favorCost;
+  if (a === 'favor') return true;
+  return true;
+}
+function payables(S) { return ledger(S, 'leverageOnYou', e => !e.standoff && S.coin >= e.price && npc(S, e.npc).type !== 'zealot'); }
+function targetsFor(S, a) { return active(S); }
+
+function doWork(S) {
+  const c = CONFIG.workCoin + S.bonusWork;
+  S.coin += c; S.actions -= 1;
+  say(S, `You haul crates on the quay and earn ${c} coin.`, 'action');
+}
+
+// Scouting always yields exactly one thing: an insight into someone's nature,
+// a lever for later, or a look at what they'll do next month. It's never free:
+// you may be seen, or have to pay someone for what they know.
+const INSIGHTS = {
+  grudge:   ['Never seems to let anything go.', 'Keeps score of every slight, however small.'],
+  loyalist: ['Sticks by their own people, whatever it costs.', 'Slow to warm, but once they do, they stay.'],
+  broker:   ['Always seems to have something to trade.', 'Friendly with everyone, close to no one.'],
+  climber:  ['Always watching who is rising, and who is falling.', 'Makes their moves when others are weakest.'],
+  zealot:   ['Seems like a true believer.', 'Would rather be poor than crooked.'],
+};
+function doScout(S, n) {
+  S.actions -= 1; n.scouted += 1;
+  const lines = [`You watch ${n.name}.`];
+  // the cost of looking
+  let thin = false;
+  if (roll(S, `${n.name} notices you watching`, CONFIG.scoutSeen)) {
+    adj(S, n, -1, 'Caught you watching them');
+    lines.push(`${n.name} catches you at it.`);
+    n.emoji = n.type === 'broker' ? '😊' : '👀';
+  } else if (roll(S, 'you have to pay for what you learn', CONFIG.scoutPay)) {
+    if (S.coin >= 1) { S.coin -= 1; lines.push('A dockhand wants a coin before he will talk.'); }
+    else { thin = true; lines.push("A dockhand won't talk without a coin, and you have none."); }
+    n.emoji = '';
+  } else n.emoji = '';
+  // what you learn
+  const kind = thin ? 'trait' : pickWeighted(S, [['insight', CONFIG.scoutInsight], ['lever', CONFIG.scoutLever], ['foresight', CONFIG.scoutForesight]]);
+  let got = null;
+  if (kind === 'insight') got = scoutInsight(S, n);
+  if (kind === 'lever' || (!got && kind === 'insight')) got = scoutLever(S, n);
+  if (kind === 'foresight' || !got) got = scoutForesight(S, n) || got;
+  if (!got) got = evidence(S, n) || `Nothing you didn't already know.`;
+  lines.push(got);
+  say(S, lines.join(' '), 'action');
+}
+function pickWeighted(S, opts) {
+  const tot = opts.reduce((a, o) => a + o[1], 0); let r = rnd(S) * tot;
+  for (const [k, w] of opts) { if ((r -= w) < 0) return k; }
+  return opts[opts.length - 1][0];
+}
+function scoutInsight(S, n) {
+  const pool = INSIGHTS[n.type].filter(t => !n.insights.includes(t));
+  if (!pool.length) return evidence(S, n);
+  const t = pick(S, pool); n.insights.push(t); S.dirty.notebook = true;
+  return `You get the measure of them: ${t.charAt(0).toLowerCase() + t.slice(1)}`;
+}
+function scoutLever(S, n) {
+  if (n.dirty && !n.secretFound && roll(S, `you uncover ${n.name}'s secret`, 0.4)) {
+    n.secretFound = true;
+    addLedger(S, { kind: 'leverageYouHold', npc: n.id, secret: SECRETS[n.role] });
+    S.dirty.notebook = true;
+    return `You find something useful: ${n.name} ${SECRETS[n.role]}.`;
+  }
+  const pool = [];
+  n.ties.forEach((t, i) => { if (!t.known) pool.push(i); });
+  if (!n.wantKnown) pool.push('want');
+  if (!pool.length) return null;
+  const k = pick(S, pool); S.dirty.notebook = true;
+  if (k === 'want') { n.wantKnown = true; return `You learn what drives them: ${n.name} ${n.want}.`; }
+  const t = n.ties[k]; t.known = true;
+  return `You learn that ${n.name} ${TIE_WORDS[t.kind]} ${npc(S, t.other).name}.`;
+}
+function scoutForesight(S, n) {
+  const next = S.month + 1;
+  const note = text => { n.foresight.push({ m: next, text }); S.dirty.notebook = true; return text; };
+  const p = S.plots.find(x => x.npc === n.id);
+  if (p && !S.knownPlots.includes(n.id)) {
+    S.knownPlots.push(n.id); S.dirty.ledger = true;
+    return note(`${n.name} is planning to move against you${p.due <= next ? ' next month' : ' soon'}.`);
+  }
+  const owe = ledger(S, 'oweFavor', e => e.npc === n.id)[0];
+  if (owe && !n.callNext) { n.callNext = true; return note(`${n.name} means to call in your favor next month.`); }
+  const lev = ledger(S, 'leverageOnYou', e => e.npc === n.id && !e.standoff && e.quiet > 0)[0];
+  if (lev) { lev.quiet = 0; return note(`${n.name} will come asking for money next month.`); }
+  const rivals = active(S).filter(o => o.id !== n.id && o.role !== 'sergeant');
+  if (n.role !== 'sergeant' && rivals.length && rnd(S) < 0.5) {
+    const o = pick(S, rivals); S.plannedClash = { a: n.id, b: o.id, m: S.month };
+    return note(`${n.name} is getting ready to go after ${o.name} next month.`);
+  }
+  n.exposed = next;
+  return note(`${n.name} will be carrying the take, and careless, next month. A good time to move against them.`);
+}
+
+function doFavor(S, n) {
+  const cost = n.type === 'zealot' ? 0 : CONFIG.favorCost;
+  S.coin -= cost; S.actions -= 1;
+  adj(S, n, 2, 'You did them a favor');
+  if (!ledger(S, 'owedFavor', e => e.npc === n.id).length) addLedger(S, { kind: 'owedFavor', npc: n.id, text: `You did ${n.name} a good turn.` });
+  say(S, cost ? `You spend ${cost} coin helping ${n.name}. They owe you one.` : `${n.name} won't take your coin, but accepts your help. They owe you one.`, 'action');
+}
+
+function playerPower(S) { return clamp(2 + Math.floor(S.rep / 2), 1, 10); }
+
+// A strike has a basis if you hold their secret, know a lever on them, saw ahead
+// that they'd be exposed, or they've already turned on you.
+function strikeBasis(S, n) {
+  if (ledger(S, 'leverageYouHold', e => e.npc === n.id).length) return 'secret';
+  if (n.exposed === S.month) return 'exposed';
+  if (levers(S, n) > 0) return 'lever';
+  if (n.disp <= -3 || S.knownPlots.includes(n.id)) return 'grievance';
+  return null;
+}
+function doStrike(S, n) {
+  // each strike in a row adds more heat than the last: the Watch sees a pattern
+  S.streak += 1;
+  const basis = strikeBasis(S, n);
+  const heat = CONFIG.strikeHeat + (S.streak - 1) + (basis ? 0 : CONFIG.baselessHeat);
+  S.actions -= 1; S.heat += heat; S.struck = true;
+  const hold = ledger(S, 'leverageYouHold', e => e.npc === n.id)[0];
+  const lev = Math.min(0.2, levers(S, n) * 0.08) + (n.exposed === S.month ? 0.15 : 0);
+  const chance = hold ? 0.9 : clamp(0.55 + S.rep * 0.03 - n.power * 0.04 + lev - (basis ? 0 : CONFIG.baselessPenalty), 0.1, 0.9);
+  const loud = S.streak > 1 ? ' People are starting to notice a pattern.' : '';
+  if (roll(S, `strike on ${n.name} succeeds`, chance)) {
+    n.power = Math.max(0, n.power - (hold ? 3 : 2)); S.rep += 1;
+    let msg = hold ? `You spread what you know: ${n.name} ${hold.secret}. It sticks.` : `You move against ${n.name}: a framed theft, a ruined deal. It works.${lev ? ' Knowing what they want and fear made it easier.' : ''}${basis ? '' : ' But with nothing behind it, it was loud.'}`;
+    msg += loud;
+    if (hold) {
+      removeLedger(S, hold);
+      const theirs = ledger(S, 'leverageOnYou', e => e.npc === n.id && e.standoff)[0];
+      if (theirs) { theirs.standoff = false; theirs.quiet = 0; msg += ' The standoff between you is over.'; }
+    }
+  if (n.power <= 0) { n.status = 'gone'; S.rep += 3; msg += ` ${n.name} is finished on these docks.`; news(S, `${n.name} has left the docks for good.`); }
+    if (n.status === 'active' && roll(S, `${n.name} learns it was you`, hold ? 0.6 : 0.3)) { adj(S, n, -4, 'Learned you struck at them'); msg += ` ${n.name} knows it was you.`; }
+    else if (n.status === 'active') tell(S, n, 0);
+    say(S, msg, 'action');
+  } else {
+    const wasHostile = n.disp <= -3;
+    S.heat += CONFIG.failHeat; adj(S, n, -3, 'You struck at them and failed');
+    if (!basis) S.rep = Math.max(0, S.rep - 1);
+    let msg = `Your move against ${n.name} falls apart, and they know it was you.${basis ? '' : ' With no reason anyone could see, it just looks like bullying.'}`;
+    // how bad a failure is depends on who you swung at
+    if (n.role === 'sergeant') {
+      S.heat += CONFIG.sergeantFailHeat;
+      msg += ' You took a swing at the Watch itself. Every patrol knows your face now.';
+    } else if (n.power >= playerPower(S)) {
+      const p = S.plots.find(x => x.npc === n.id);
+      if (p) p.due = Math.min(p.due, S.month + 1); else createPlot(S, n, 'You struck at them and failed', 1);
+      const insulted = n.power >= playerPower(S) + 3; // a nobody swung at them
+      if (wasHostile || insulted) { n.feud = true; reason(S, n, 'Swore a blood feud against you'); msg += insulted && !wasHostile ? ` ${n.name} won't be swung at by a nobody. This is a blood feud now.` : ` ${n.name} won't settle for getting even. This is a blood feud now.`; }
+      else msg += ` ${n.name} is strong enough to answer, and will.`;
+    }
+    say(S, msg + loud, 'action');
+  }
+  if (roll(S, 'someone witnesses it', CONFIG.witnessChance)) {
+    const others = active(S).filter(x => x.id !== n.id && !ledger(S, 'leverageOnYou', e => e.npc === x.id).length);
+    if (others.length) {
+      const weighted = others.flatMap(x => (x.type === 'broker' || x.role === 'informant') ? [x, x, x] : [x]);
+      const w = pick(S, weighted);
+      addLedger(S, { kind: 'leverageOnYou', npc: w.id, audience: n.id, secret: `you were the one who moved against ${n.name}.`, price: CONFIG.bribeStart, paid: 0, quiet: 1 });
+      say(S, `On your way out, you see ${w.name} watching from across the quay.`, 'action');
+    }
+  }
+}
+
+function doPay(S, e) {
+  const h = npc(S, e.npc);
+  S.actions -= 1; S.coin -= e.price; e.paid += 1; e.price += CONFIG.bribeGrowth; e.quiet = CONFIG.bribeQuiet; S.dirty.ledger = true;
+  adj(S, h, 1, 'You paid them before they asked');
+  say(S, `You pay ${h.name} ahead of time. Quiet for now. Next time, ${e.price} coin.`, 'action');
+}
+
+const CALLIN_USES = {
+  shield: 'Watch my back',
+  lean: 'Lean on someone',
+  cool: 'Make the Watch look away',
+  cash: 'Lend me coin',
+};
+function callinUses(S, e) {
+  const h = npc(S, e.npc);
+  const u = ['shield', 'lean', 'cash'];
+  if (h.role === 'sergeant') u.splice(2, 0, 'cool');
+  return u;
+}
+function doCallin(S, e, use, target) {
+  const h = npc(S, e.npc);
+  removeLedger(S, e);
+  if (use === 'shield') { S.shield = 1; say(S, `${h.name} will watch your back against the next move made on you.`, 'action'); }
+  else if (use === 'cool') { S.heat = Math.max(0, S.heat - 3); say(S, `${h.name} pulls your name off a list. The Watch looks elsewhere.`, 'action'); }
+  else if (use === 'cash') { S.coin += 3; say(S, `${h.name} presses 3 coins into your hand. Favor spent.`, 'action'); }
+  else if (use === 'lean' && target) {
+    target.power = Math.max(0, target.power - 2);
+    let msg = `${h.name} leans on ${target.name} for you.`;
+    if (target.power <= 0) { target.status = 'gone'; target.ranOff = S.month; S.rep += 3; msg += ` ${target.name} is finished on these docks.`; news(S, `${target.name} has left the docks for good.`); }
+    else if (roll(S, `${target.name} traces it back to you`, 0.25)) { adj(S, target, -3, `${h.name} leaned on them for you`); msg += ` ${target.name} works out who sent them.`; }
+    say(S, msg, 'action');
+  }
+  checkWin(S);
+}
+
+// ---------- end of month: the world moves ----------
+function endMonth(S) {
+  if (S.over) return;
+  S.news = [];
+  // favor clocks
+  for (const e of ledger(S, 'oweFavor')) {
+    const c = npc(S, e.npc);
+    e.clock -= 1;
+    if (e.clock < 0 && c.status === 'active') {
+      removeLedger(S, e);
+      adj(S, c, -4, 'The favor you owed went unpaid');
+      createPlot(S, c, 'The favor you owed went unpaid');
+      news(S, `${c.name} has stopped waiting for what you owe.`);
+    }
+  }
+  // leverage on you
+  for (const e of ledger(S, 'leverageOnYou')) {
+    const h = npc(S, e.npc);
+    if (e.standoff || h.status !== 'active') continue;
+    e.quiet -= 1;
+    if (h.type === 'zealot' && roll(S, `${h.name} tells what they saw`, 0.6)) {
+      expose(S, e); news(S, `${h.name} has been telling people what you did.`);
+      continue;
+    }
+    if (h.type === 'broker' && roll(S, `${h.name} sells your secret`, 0.3)) {
+      const buyers = active(S).filter(x => x.id !== h.id && !ledger(S, 'leverageOnYou', y => y.npc === x.id).length);
+      if (buyers.length) {
+        const b = buyers.slice().sort((a, c) => a.disp - c.disp)[0];
+        reason(S, h, `Sold your secret to ${b.name}`);
+        evidenceFact(S, h, 'Sold a secret to ' + b.name + '.');
+        e.npc = b.id; e.quiet = 0; e.isNew = true; S.dirty.ledger = true;
+        news(S, `${h.name} was seen drinking with ${b.name} at the Lantern Row tavern.`);
+      }
+    }
+  }
+  // hostile NPCs start plots
+  for (const n of active(S)) {
+    if (n.disp <= -4 && n.power >= 3 && !S.plots.some(p => p.npc === n.id) && roll(S, `${n.name} starts plotting`, n.type === 'grudge' ? 0.45 : 0.25))
+      createPlot(S, n, `Hostility (feeling ${n.disp})`, 2);
+  }
+  // NPCs clash with each other
+  const pool = active(S).filter(n => n.role !== 'sergeant');
+  const pc = S.plannedClash;
+  const planned = pc && pc.m === S.month - 1 && npc(S, pc.a).status === 'active' && npc(S, pc.b).status === 'active';
+  if (pc && pc.m <= S.month - 1) S.plannedClash = null;
+  if (planned || (pool.length >= 2 && roll(S, 'a clash on the docks', 0.45))) {
+    const [a, b] = planned ? [npc(S, pc.a), npc(S, pc.b)] : shuffle(S, pool);
+    const aWins = a.power + (planned ? 2 : 0) + rnd(S) * 4 > b.power + rnd(S) * 4;
+    const w = aWins ? a : b, l = aWins ? b : a;
+    l.power = Math.max(0, l.power - 1);
+    reason(S, w, `Won a clash with ${l.name}`);
+    if (l.power <= 0) { l.status = 'gone'; news(S, `${w.name} ran ${l.name} off the docks.`); }
+    else news(S, `${w.name} and ${l.name} came to blows. ${w.name} came out on top.`);
+  }
+  const crew = byRole(S, 'crew');
+  if (crew.status === 'active' && crew.power < 9 && roll(S, `${crew.name}'s crew grows`, 0.25)) { crew.power += 1; news(S, `${crew.name}'s crew is growing.`); }
+  // drip of public behavior
+  if (active(S).length && roll(S, 'someone shows their nature', 0.4)) { const n = pick(S, active(S)); const t = learnFact(S, n); if (t) news(S, t.startsWith(n.name) ? t : `About ${n.name}: ${t}`); }
+  // the jailed come back
+  for (const n of S.npcs) {
+    if (n.status === 'jailed') { n.jail -= 1; if (n.jail <= 0) { n.status = 'active'; news(S, `${n.name} is back on the docks.`); } }
+  }
+  // heat
+  // the pattern fades: a quiet month clears it, a busy one only takes a step off
+  if (!S.struck) { S.heat = Math.max(0, S.heat - CONFIG.heatDecay); S.streak = 0; } else S.streak = Math.max(0, S.streak - 1);
+  S.struck = false;
+  // someone you ran off comes back for you
+  for (const n of S.npcs) {
+    if (n.status === 'gone' && n.ranOff && !n.returned && S.month - n.ranOff >= CONFIG.revengeAfter && roll(S, `${n.name} comes back for revenge`, CONFIG.revengeChance)) {
+      n.status = 'active'; n.returned = true; n.power = 4; n.disp = Math.min(n.disp, -8);
+      createPlot(S, n, 'You ran them off the docks', 1);
+      news(S, `${n.name} is back on the docks, and asking where to find you.`);
+    }
+  }
+  if (S.shield > 0 && S.month % 3 === 0) { /* shields last until used */ }
+  if (S.heat >= CONFIG.arrestAt && roll(S, 'the Watch comes for you', (S.heat - CONFIG.arrestAt + 1) * CONFIG.arrestPerHeat)) {
+    const sgt = byRole(S, 'sergeant');
+    const f = ledger(S, 'owedFavor', e => e.npc === sgt.id)[0];
+    if (f) { removeLedger(S, f); S.heat = Math.max(0, S.heat - 2); news(S, `The Watch came for you, but ${sgt.name} tore up the warrant. That favor is spent.`); }
+    else { endGame(S, 'arrested', 'The Watch comes for you at dawn. Too many eyes, too much noise. You are taken to the cells.'); return; }
+  }
+  // the rising tide
+  const bar = Math.floor(S.month / CONFIG.tideBarEvery);
+  if (S.rep < bar) S.tide += 1; else S.tide = Math.max(0, S.tide - 1);
+  // time
+  S.month += 1;
+  if ((S.month - 1) % 12 === 0) { S.age += 1; news(S, `${S.player} turns ${S.age}.`); }
+  if (S.month > CONFIG.maxMonths) { endGame(S, 'stalled', `You turn ${S.age}, still a face in the crowd on the docks. The city moves on without you.`); return; }
+  checkWin(S);
+  if (!S.over) startMonth(S);
+}
+
+function evidenceFact(S, n, text) { n.evidence.push(text); S.dirty.notebook = true; }
+
+function checkWin(S) {
+  if (!S.over && S.rep >= CONFIG.winRep) endGame(S, 'rose', 'People on the docks say your name now, and bigger players have started to notice. You have outgrown the docks.');
+}
+
+function endGame(S, kind, text) {
+  S.over = { kind, text, month: S.month };
+  S.event = null;
+  say(S, text, 'end');
+}
+
+function score(S) {
+  const mult = { rose: 1.5, stalled: 1.0, arrested: 0.7, killed: 0.5 }[S.over ? S.over.kind : 'stalled'];
+  const owe = ledger(S, 'oweFavor').reduce((a, e) => a + e.amount, 0);
+  const lev = ledger(S, 'leverageOnYou').length;
+  const owed = ledger(S, 'owedFavor').length;
+  const parts = [
+    ['Reputation', S.rep * 10],
+    ['Coin (half, up to 30)', Math.min(30, Math.floor(S.coin / 2))],
+    ['Months survived', Math.min(S.month, CONFIG.maxMonths) * 2],
+    ['Rose early (months to spare × 3)', S.over && S.over.kind === 'rose' ? Math.max(0, CONFIG.maxMonths - S.month) * 3 : 0],
+    ['Favors owed to you', owed * 5],
+    ['Favors you still owe', -owe * 10],
+    ['Secrets held over you', -lev * 5],
+  ];
+  const base = parts.reduce((a, p) => a + p[1], 0);
+  return { parts, mult, total: Math.max(0, Math.round(base * mult)) };
+}
+
+if (typeof module !== 'undefined') module.exports = { strikeBasis, playerPower, levers, TIE_WORDS, ACT, reckonOdds, CONFIG, TYPES, TYPE_INFO, ACTIONS, CALLIN_USES, newGame, resolveEvent, doWork, doScout, doFavor, doStrike, doPay, doCallin, callinUses, endMonth, canAct, payables, ledger, npc, active, faceFor, score };
+
+</script>
+<script>
+// ===================== VELMORA UI =====================
+// Displays engine state. Never decides outcomes.
+
+let S = null;
+const DEBUG = /[?&]debug=1/.test(location.search);
+const UI = { tab: 'story', sel: null, notes: {}, showNumbers: true, sound: false, seenLog: 0 };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- avatars ----------
+const SKIN = ['#f1d2b6', '#d9a47a', '#b97b52', '#8a5a3b', '#5e3b26'];
+const HAIR = ['#2b1d14', '#5a3a1e', '#a0522d', '#d8b26e', '#8a8a8a', '#111111'];
+const SHIRT = ['#7a8c5a', '#8c5a4a', '#4a5f7a', '#a08050', '#6a4a7a', '#5a7a7a', '#9a6a3a', '#555555'];
+
+function faceSVG(face) {
+  const ink = '#1a1209';
+  const eyes = (h, y) => `<rect x="13" y="${y}" width="3.4" height="${h}" fill="${ink}"/><rect x="23.6" y="${y}" width="3.4" height="${h}" fill="${ink}"/>`;
+  switch (face) {
+    case 'pleasant': return eyes(3.2, 18) + `<path d="M15 25 Q20 29.5 25 25" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    case 'jubilant': return `<path d="M12.5 20 Q14.7 16.5 17 20 M23 20 Q25.3 16.5 27.5 20" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M14 23.5 Q20 32 26 23.5 Z" fill="${ink}"/>`;
+    case 'wary': return eyes(1.5, 19) + `<path d="M12 16 H17 M23 16 H28" stroke="${ink}" stroke-width="1.4"/><rect x="19" y="26" width="6" height="1.6" fill="${ink}"/>`;
+    case 'angry': return eyes(3, 18.5) + `<path d="M11.5 15 L17 17.5 M28.5 15 L23 17.5" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/><path d="M15 28.5 Q20 24.5 25 28.5" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    case 'incensed': return `<rect x="8" y="10" width="24" height="22" fill="#c0392b" opacity=".22"/>` + eyes(2.2, 19) + `<path d="M11 13.5 L17.5 18 M29 13.5 L22.5 18" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/><path d="M14.5 29.5 Q20 23 25.5 29.5 Z" fill="${ink}"/>`;
+    default: return eyes(3.2, 18) + `<rect x="16" y="26" width="8" height="1.6" fill="${ink}"/>`;
+  }
+}
+function hatSVG(h, hairC) {
+  switch (h) {
+    case 1: return `<rect x="7" y="5" width="26" height="6" fill="#5a4a3a"/><rect x="5" y="10" width="20" height="2.5" fill="#4a3a2a"/>`;
+    case 2: return `<rect x="10" y="-2" width="20" height="12" fill="#2a2a2a"/><rect x="5" y="9" width="30" height="2.5" fill="#222"/>`;
+    case 3: return `<rect x="8" y="10.5" width="24" height="3" fill="#a33"/>`;
+    case 4: return `<rect x="6" y="6" width="28" height="9" rx="2" fill="#6a6a4a"/>`;
+    case 5: return `<path d="M7 12 Q20 -2 33 12 Z" fill="#8d939a"/><rect x="18.5" y="-1" width="3" height="5" fill="#a33"/><rect x="6" y="11" width="28" height="2" fill="#6d737a"/>`;
+    case 6: return `<path d="M5 34 L5 12 Q20 -2 35 12 L35 34 L32 34 L32 13 Q20 5 8 13 L8 34 Z" fill="#5a4630"/>`;
+    default: return '';
+  }
+}
+function hairSVG(i, c) {
+  if (i === 4) return `<rect x="8" y="9" width="24" height="3" fill="${c}"/>`;
+  if (i === 2 || i === 3) return `<rect x="7" y="7" width="26" height="6" fill="${c}"/><rect x="7" y="7" width="3.5" height="20" fill="${c}"/><rect x="29.5" y="7" width="3.5" height="20" fill="${c}"/>`;
+  if (i === 5) return `<rect x="8" y="6" width="24" height="7" fill="${c}"/><rect x="14" y="4" width="12" height="3" fill="${c}"/>`;
+  return `<rect x="8" y="7" width="24" height="5.5" fill="${c}"/>`;
+}
+function avatarSVG(parts, face, label) {
+  const skin = SKIN[parts.skin], hair = HAIR[parts.hair], shirt = SHIRT[parts.shirt];
+  const tall = [0, 3, 6][parts.height];
+  return `<svg viewBox="0 -6 40 ${84 + tall}" role="img" aria-label="${esc(label)}">
+    <g transform="translate(0 ${-tall})">
+    <rect x="8" y="10" width="24" height="22" fill="${skin}"/>
+    ${hairSVG(parts.hair, hair)}
+    ${faceSVG(face)}
+    ${hatSVG(parts.hat, hair)}
+    </g>
+    <rect x="6" y="33" width="28" height="${22 + tall}" fill="${shirt}"/>
+    <rect x="1.5" y="34" width="5" height="${18 + tall}" fill="${shirt}" opacity=".8"/><rect x="33.5" y="34" width="5" height="${18 + tall}" fill="${shirt}" opacity=".8"/>
+    <rect x="1.5" y="${52 + tall}" width="5" height="4" fill="${skin}"/><rect x="33.5" y="${52 + tall}" width="5" height="4" fill="${skin}"/>
+    <rect x="10" y="${55 + tall}" width="8.5" height="17" fill="#3a3530"/><rect x="21.5" y="${55 + tall}" width="8.5" height="17" fill="#3a3530"/>
+    <rect x="9" y="${71 + tall}" width="10" height="3" fill="#1e1a16"/><rect x="21" y="${71 + tall}" width="10" height="3" fill="#1e1a16"/>
+  </svg>`;
+}
+const PLAYER_PARTS = { skin: 1, hair: 1, hat: 3, shirt: 7, height: 0 };
+
+// ---------- render ----------
+function render() {
+  renderScene(); renderStatus(); renderTabs(); renderContent(); renderInput(); updateSound();
+}
+
+function renderScene() {
+  const scene = $('scene');
+  scene.classList.toggle('heat', S.heat >= 3 && S.heat < 5);
+  scene.classList.toggle('heat2', S.heat >= 5);
+  $('tidewater').style.height = Math.min(18, S.tide * 3) + '%';
+  const actors = S.event ? S.event.actors : [];
+  const targeting = UI.sel && UI.sel.need === 'npc';
+  scene.classList.toggle('targeting', !!targeting);
+  const present = S.npcs.filter(n => n.status === 'active');
+  let html = `<div class="fig you"><div class="emo"></div>${avatarSVG(PLAYER_PARTS, 'neutral', S.player)}<div class="nm">${esc(S.player)}</div></div>`;
+  for (const n of present) {
+    html += `<button class="fig ${actors.includes(n.id) ? 'actor' : ''}" data-npc="${n.id}" aria-label="${esc(n.name)}">
+      <div class="emo">${n.emoji || ''}</div>${avatarSVG(n.parts, faceFor(n), n.name)}<div class="nm">${esc(n.name)}</div></button>`;
+  }
+  $('cast').innerHTML = html;
+  $('cast').querySelectorAll('[data-npc]').forEach(b => b.onclick = () => {
+    const n = npc(S, +b.dataset.npc);
+    if (UI.sel && UI.sel.need === 'npc') chooseTarget(n);
+    else if (!UI.sel) { UI.tab = 'notebook'; UI.focus = n.id; render(); }
+  });
+}
+
+function heatWord(h) { return h <= 1 ? 'cold' : h <= 2 ? 'warm' : h <= 4 ? 'hot' : 'burning'; }
+function renderStatus() {
+  const num = UI.showNumbers;
+  $('status').innerHTML = `<span>Month <b>${Math.min(S.month, CONFIG.maxMonths)}</b>/${CONFIG.maxMonths}</span><span>Age <b>${S.age}</b></span>
+    <span>Coin <b>${S.coin}</b></span><span>Heat <b>${num ? S.heat : heatWord(S.heat)}</b></span><span>Rep <b>${S.rep}</b>${num ? '/' + CONFIG.winRep : ''}</span>
+    <span class="sp"></span>
+    <button class="ic" id="tnum" title="Show or hide numbers" aria-label="Toggle numbers">${num ? '🔢' : '〰️'}</button>
+    <button class="ic" id="tsnd" title="Sound" aria-label="Toggle sound">${UI.sound ? '🔊' : '🔈'}</button>`;
+  $('tnum').onclick = () => { UI.showNumbers = !UI.showNumbers; render(); };
+  $('tsnd').onclick = () => { UI.sound = !UI.sound; initSound(); render(); };
+}
+
+function renderTabs() {
+  document.querySelectorAll('#tabs button').forEach(b => {
+    const t = b.dataset.tab;
+    b.classList.toggle('on', t === UI.tab);
+    const dirty = (t === 'ledger' && S.dirty.ledger) || (t === 'notebook' && S.dirty.notebook) || (t === 'story' && S.log.length > UI.seenLog);
+    b.classList.toggle('dot', dirty && t !== UI.tab);
+    b.onclick = () => { UI.tab = t; UI.focus = null; render(); };
+  });
+  if (UI.tab === 'ledger') S.dirty.ledger = false;
+  if (UI.tab === 'notebook') S.dirty.notebook = false;
+  if (UI.tab === 'story') UI.seenLog = S.log.length;
+}
+
+function renderContent() {
+  const c = $('content');
+  if (UI.tab === 'story') { c.innerHTML = storyHTML(); c.scrollTop = c.scrollHeight; }
+  else if (UI.tab === 'ledger') { c.innerHTML = ledgerHTML(); c.scrollTop = 0; }
+  else { c.innerHTML = notebookHTML(); bindNotebook(); }
+}
+
+function storyHTML() {
+  let h = '', m = 0;
+  for (const l of S.log) {
+    if (l.m !== m) { m = l.m; h += `<div class="mdiv">Month ${m}</div>`; }
+    h += `<p class="ln ${l.kind}">${esc(l.text)}</p>`;
+  }
+  return h;
+}
+
+function clockStr(n) {
+  if (UI.showNumbers) return `<span class="pips">${'●'.repeat(Math.max(0, n + 1))}</span> <span class="s">${n + 1} month${n === 0 ? '' : 's'} left</span>`;
+  return `<span class="s">${n <= 0 ? 'any day now' : n <= 2 ? 'soon' : 'there is time'}</span>`;
+}
+function ledgerHTML() {
+  const sec = (title, rows) => `<div class="lsec"><h4>${title}</h4>${rows.length ? rows.join('') : '<div class="empty">Nothing.</div>'}</div>`;
+  const row = (e, t, s) => `<div class="lrow ${e && e.isNew ? 'new' : ''}"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  const owe = ledger(S, 'oweFavor').map(e => { const n = npc(S, e.npc); return row(e, `You owe ${esc(n.name)} ${e.amount > 1 ? e.amount + ' favors' : 'a favor'}`, `${esc(e.text)}<br>${clockStr(e.clock)}`); });
+  const owed = ledger(S, 'owedFavor').map(e => { const n = npc(S, e.npc); return row(e, `${esc(n.name)} owes you a favor`, esc(e.text) + (n.status !== 'active' ? ` <i>(${n.status === 'jailed' ? 'in the cells' : 'gone'})</i>` : '')); });
+  const levOn = ledger(S, 'leverageOnYou').map(e => {
+    const n = npc(S, e.npc), a = npc(S, e.audience);
+    const st = e.standoff ? 'Standoff: neither of you will talk.' : `Would tell: ${esc(a ? a.name : 'someone')}. Silence costs ${e.price} coin${e.paid ? ` (paid ${e.paid}×)` : ''}.`;
+    return row(e, `${esc(n.name)} knows ${esc(e.secret)}`, st);
+  });
+  const levHold = ledger(S, 'leverageYouHold').map(e => { const n = npc(S, e.npc); return row(e, `You know ${esc(n.name)} ${esc(e.secret)}`, e.standoff ? 'Standoff: neither of you will talk.' : 'Use it with Strike, or to answer a threat.'); });
+  const threats = S.knownPlots.map(id => row(null, `${esc(npc(S, id).name)} is planning to move against you`, ''));
+  if (S.shield) threats.push(row(null, 'Someone is watching your back', 'The next move against you will fail.'));
+  return sec('You owe', owe) + sec('Owed to you', owed) + sec('Secrets held over you', levOn) + sec('Secrets you hold', levHold) + sec('Threats you know of', threats);
+}
+
+function dossier(n) {
+  const sec = (title, lines) => lines.length ? `<div class="dsec"><h5>${title}</h5>${lines.map(l => `<div class="dl">${l}</div>`).join('')}</div>` : '';
+  const nature = [];
+  if (DEBUG) nature.push(`<b>[debug] ${esc(TYPE_INFO[n.type].name)}</b>`);
+  n.insights.forEach(e => nature.push(`<i>${esc(e)}</i>`));
+  n.evidence.forEach(e => nature.push(esc(e)));
+  const ties = n.ties.filter(t => t.known).map(t => `${esc(TIE_WORDS[t.kind])} <b>${esc(npc(S, t.other).name)}</b>${t.kind !== 'likes' ? ' <span class="lever">lever</span>' : ''}`);
+  const wants = n.wantKnown ? [`${esc(n.want.replace(/^wants /, ''))} <span class="lever">lever</span>`] : [];
+  const secrets = ledger(S, 'leverageYouHold', e => e.npc === n.id).map(e => `${esc(e.secret)}${e.standoff ? ' (a standoff: you both keep quiet)' : ''}`);
+  const soon = n.foresight.filter(f => f.m >= S.month).map(f => `<span class="mo">M${f.m}</span> ${esc(f.text)}`);
+  const hist = n.history.slice(-5).map(h => `<span class="mo">M${h.m}</span> ${esc(h.text)}`);
+  const known = nature.length + ties.length + wants.length + secrets.length + soon.length;
+  const note = (UI.notes[n.id] || '');
+  const status = n.status === 'active' ? '' : n.status === 'jailed' ? ' · in the cells' : ' · gone';
+  return `<details class="dos" data-id="${n.id}" ${UI.focus === n.id ? 'open' : ''}>
+    <summary><span class="dn">${esc(n.name)}</span><span class="dt">${esc(n.title)}${status}</span><span class="dk">${known ? known + ' known' : 'a stranger'}${levers(S, n) ? ` · ${levers(S, n)} lever${levers(S, n) > 1 ? 's' : ''}` : ''}</span></summary>
+    ${sec("What you've seen", nature)}${sec('Ties', ties)}${sec('Wants', wants)}${sec('Coming up', soon)}${sec('Secrets you hold', secrets)}${sec('With you', hist)}
+    ${known || hist.length ? '' : '<div class="empty">You know nothing about them yet. Scout them.</div>'}
+    <textarea class="pnote" data-id="${n.id}" rows="2" placeholder="Your own note…">${esc(note)}</textarea>
+  </details>`;
+}
+function notebookHTML() {
+  let h = `<div class="hint">What you know about each person. Fears, hatreds and wants are levers: knowing them makes a move against someone likelier to work. Scouting turns up one thing at a time, and it's never free.</div>`;
+  const order = S.npcs.slice().sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  h += order.map(dossier).join('');
+  if (DEBUG) h += `<details class="ev refresher"><summary>[debug] The five natures</summary>${TYPES.map(t => `<p><b>${TYPE_INFO[t].name}.</b> ${esc(TYPE_INFO[t].blurb)}</p>`).join('')}</details>`;
+  return h;
+}
+function bindNotebook() {
+  document.querySelectorAll('.pnote').forEach(t => t.oninput = () => { UI.notes[t.dataset.id] = t.value; });
+  if (UI.focus) { const d = document.querySelector(`.dos[data-id="${UI.focus}"]`); if (d) d.scrollIntoView({ block: 'start' }); }
+}
+
+// ---------- input ----------
+function btn(label, onclick, cls, disabled) {
+  const b = document.createElement('button');
+  b.className = 'btn ' + (cls || ''); b.textContent = label; b.disabled = !!disabled; b.onclick = onclick;
+  return b;
+}
+function renderInput() {
+  const box = $('input'); box.innerHTML = '';
+  const prompt = t => { const p = document.createElement('div'); p.className = 'prompt'; p.textContent = t; box.appendChild(p); };
+  if (S.over) {
+    prompt(S.over.text);
+    const r = document.createElement('div'); r.className = 'row2';
+    r.append(btn('See how it ended', showEnd, 'main'), btn('Play again', () => location.reload()));
+    box.appendChild(r); return;
+  }
+  if (S.event) {
+    prompt(UI.tab === 'story' ? 'What do you do?' : S.event.text);
+    const col = document.createElement('div'); col.className = 'col';
+    S.event.choices.forEach(ch => col.appendChild(btn(ch.label, () => { resolveEvent(S, ch.key); afterChange(); }, '', ch.disabled)));
+    box.appendChild(col); return;
+  }
+  if (UI.sel) return renderSelection(box, prompt);
+  prompt(`${S.actions} action${S.actions === 1 ? '' : 's'} left this month.`);
+  const g = document.createElement('div'); g.className = 'grid';
+  for (const a of ['work', 'scout', 'favor', 'strike', 'pay', 'callin']) {
+    const free = ACTIONS[a].free;
+    g.appendChild(btn(ACTIONS[a].label, () => startAction(a), free ? 'free' : '', !canAct(S, a)));
+  }
+  box.appendChild(g);
+  const r = document.createElement('div'); r.className = 'row2';
+  r.appendChild(btn(S.actions > 0 ? 'End the month early' : 'End the month', nextMonth, S.actions > 0 ? '' : 'main'));
+  box.appendChild(r);
+}
+
+function startAction(a) {
+  if (a === 'work') { doWork(S); afterChange(); return; }
+  if (a === 'pay') { UI.sel = { a, need: 'pay' }; render(); return; }
+  if (a === 'callin') { UI.sel = { a, need: 'favor' }; render(); return; }
+  UI.sel = { a, need: 'npc' }; UI.tab = UI.tab === 'notebook' ? 'story' : UI.tab; render();
+}
+function renderSelection(box, prompt) {
+  const sel = UI.sel;
+  const col = document.createElement('div'); col.className = 'col';
+  if (sel.need === 'npc') {
+    const what = sel.a === 'lean' ? `Who should ${npc(S, sel.e.npc).name} lean on?` : `${ACTIONS[sel.a].label}: who? Tap someone in the scene, or choose below.`;
+    prompt(what);
+    const g = document.createElement('div'); g.className = 'grid';
+    active(S).filter(n => !(sel.a === 'lean' && n.id === sel.e.npc)).forEach(n => {
+      const ok = sel.a === 'lean' || canAct(S, sel.a, n);
+      g.appendChild(btn(n.name, () => chooseTarget(n), '', !ok));
+    });
+    box.appendChild(g);
+  } else if (sel.need === 'pay') {
+    prompt('Pay whom, ahead of time?');
+    payables(S).forEach(e => col.appendChild(btn(`${npc(S, e.npc).name}: ${e.price} coin`, () => { doPay(S, e); UI.sel = null; afterChange(); })));
+    box.appendChild(col);
+  } else if (sel.need === 'favor') {
+    prompt('Call in whose favor? (Costs no action.)');
+    ledger(S, 'owedFavor', e => npc(S, e.npc).status === 'active').forEach(e => col.appendChild(btn(npc(S, e.npc).name, () => { UI.sel = { a: 'callin', need: 'use', e }; render(); })));
+    box.appendChild(col);
+  } else if (sel.need === 'use') {
+    prompt(`What do you ask of ${npc(S, sel.e.npc).name}?`);
+    callinUses(S, sel.e).forEach(u => col.appendChild(btn(CALLIN_USES[u], () => {
+      if (u === 'lean') { UI.sel = { a: 'lean', need: 'npc', e: sel.e }; render(); }
+      else { doCallin(S, sel.e, u); UI.sel = null; afterChange(); }
+    })));
+    box.appendChild(col);
+  }
+  const r = document.createElement('div'); r.className = 'row2';
+  r.appendChild(btn('Cancel', () => { UI.sel = null; render(); }));
+  box.appendChild(r);
+}
+function chooseTarget(n) {
+  const sel = UI.sel; if (!sel) return;
+  if (sel.a === 'lean') { doCallin(S, sel.e, 'lean', n); UI.sel = null; afterChange(); return; }
+  if (!canAct(S, sel.a, n)) return;
+  ({ scout: doScout, favor: doFavor, strike: doStrike })[sel.a](S, n);
+  UI.sel = null; afterChange();
+}
+function afterChange() {
+  if (UI.tab !== 'story' && UI.tab !== 'ledger') UI.tab = 'story';
+  render();
+  if (S.over) setTimeout(showEnd, 900);
+}
+
+// ---------- month transition ----------
+function nextMonth() {
+  UI.sel = null;
+  S.npcs.forEach(n => n.emoji = '');
+  const before = S.month;
+  endMonth(S);
+  if (S.over && S.month === before) { render(); setTimeout(showEnd, 700); return; }
+  const f = $('fade');
+  const lines = S.news.length ? S.news : ['The tide comes in. The tide goes out.'];
+  f.innerHTML = `<h2>${S.over ? 'The end' : `Month ${S.month} · ${esc(S.player)}, ${S.age}`}</h2>${lines.map(l => `<p>${esc(l)}</p>`).join('')}<div class="tap">Tap to continue</div>`;
+  f.classList.add('on');
+  UI.tab = 'story';
+  setTimeout(() => {
+    f.onclick = () => { f.classList.remove('on'); f.onclick = null; render(); if (S.over) setTimeout(showEnd, 700); };
+  }, 500);
+  render();
+}
+
+// ---------- end screen ----------
+function showEnd() {
+  const sc = score(S);
+  const title = { rose: 'You outgrew ' + ACT.sphere, stalled: 'Still a face in the crowd', arrested: 'Taken by the Watch', killed: 'Found in the harbor' }[S.over.kind];
+  let h = `<h2>${title}</h2><p>${esc(S.over.text)}</p><div class="score">${sc.total}</div><table>`;
+  sc.parts.forEach(([k, v]) => { h += `<tr><td>${k}</td><td class="r">${v > 0 ? '+' : ''}${v}</td></tr>`; });
+  h += `<tr><td>Ending multiplier</td><td class="r">×${sc.mult}</td></tr></table>`;
+  h += `<h3>Why they did what they did</h3><table>`;
+  for (const n of S.npcs) {
+    const why = S.reasons.filter(r => r.npc === n.id && !r.text.startsWith('Won a clash')).slice(-3).map(r => `Month ${r.m}: ${esc(r.text.replace(/ \([+-]?\d+\)$/, ''))}`).join('<br>');
+    h += `<tr><td><b>${esc(n.name)}</b><div class="why">${esc(n.title)}</div></td><td>${DEBUG ? `<b>${TYPE_INFO[n.type].name}</b>` : ''}<div class="why">${why || 'Never moved for or against you.'}</div></td></tr>`;
+  }
+  h += `</table><details><summary>Every die rolled (${S.rolls.length})</summary><div class="rolls">${S.rolls.map(r => `M${r.m} ${esc(r.what)}: rolled ${r.roll}, needed under ${r.need} → ${r.ok ? 'yes' : 'no'}`).join('<br>')}</div></details>
+    <p class="why">Seed ${S.seed}. Same seed, same city and the same people.</p>
+    <div class="row2"><button class="btn main" onclick="location.reload()">Play again</button><button class="btn" onclick="document.getElementById('end').classList.add('hidden')">Back to the docks</button></div>`;
+  $('endcard').innerHTML = h;
+  $('end').classList.remove('hidden');
+}
+
+// ---------- sound: a drone that tightens with heat ----------
+let AC = null, nodes = null;
+function initSound() {
+  if (!UI.sound || AC) return;
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const master = AC.createGain(); master.gain.value = 0; master.connect(AC.destination);
+    const filt = AC.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 400; filt.connect(master);
+    const amp = AC.createGain(); amp.gain.value = 0.5; amp.connect(filt);
+    [110, 164.8, 220.5].forEach((f, i) => { const o = AC.createOscillator(); o.type = i === 2 ? 'triangle' : 'sawtooth'; o.frequency.value = f; const g = AC.createGain(); g.gain.value = i === 2 ? 0.05 : 0.08; o.connect(g); g.connect(amp); o.start(); });
+    const lfo = AC.createOscillator(); lfo.frequency.value = 0.2; const lg = AC.createGain(); lg.gain.value = 0.25; lfo.connect(lg); lg.connect(amp.gain); lfo.start();
+    nodes = { master, filt, lfo };
+  } catch (e) { AC = null; }
+}
+function updateSound() {
+  if (!AC || !nodes) return;
+  const t = AC.currentTime, h = S ? S.heat : 0;
+  nodes.master.gain.setTargetAtTime(UI.sound ? 0.18 : 0, t, 0.4);
+  nodes.filt.frequency.setTargetAtTime(350 + h * 160, t, 1);
+  nodes.lfo.frequency.setTargetAtTime(0.15 + h * 0.35, t, 1);
+  if (UI.sound && AC.state === 'suspended') AC.resume();
+}
+
+// ---------- start ----------
+$('pseed').value = String(Math.floor(Math.random() * 900000) + 100000);
+try { const q = new URLSearchParams(location.search).get('seed'); if (q) $('pseed').value = q; } catch (e) {}
+$('begin').onclick = () => {
+  const seed = parseInt($('pseed').value, 10) || Math.floor(Math.random() * 900000) + 100000;
+  const name = $('pname').value.trim() || 'Scritch';
+  S = newGame(seed, name);
+  $('start').classList.add('hidden');
+  render();
+};
+
+</script>
+</body>
+</html>
