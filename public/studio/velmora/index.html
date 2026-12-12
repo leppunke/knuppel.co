@@ -58,6 +58,15 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .ln.action { color: #cfd8c8; }
 .ln.intro { color: #c8bca6; font-style: italic; }
 .ln.end { font-weight: 700; color: #f0c76a; }
+.ln.you { color: #f0e2c4; font-style: italic; text-align: right; margin-left: 18%; }
+.ln.say { color: #e8dfcf; }
+.ln.refused { color: #c9a27a; font-style: italic; }
+.ln.skip { color: #8d8475; font-size: 13px; }
+.saybox { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; }
+.saybox .prompt { flex: 1; margin: 0; align-self: center; }
+.saybox textarea { flex: 1; min-width: 0; resize: none; background: #1c1a16; color: #fff; border: 1px solid #4d463a; border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 16px; line-height: 1.3; }
+.saybox textarea:disabled { opacity: .5; }
+.saybox .btn { flex: 0 0 auto; min-width: 74px; }
 .mdiv { text-align: center; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: #7d7466; margin: 14px 0 8px; }
 
 /* ledger */
@@ -148,6 +157,8 @@ table.nb { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   #status { font-size: 12px; padding: 3px 8px; }
   .prompt { margin-bottom: 5px; }
   #content { padding: 8px 10px; font-size: 14px; }
+  .saybox textarea { height: 40px; padding: 6px 8px; }
+  .saybox { margin-top: 6px; }
 }
 
 </style>
@@ -1103,7 +1114,256 @@ function score(S) {
   return { parts, mult, total: Math.max(0, Math.round(base * mult)) };
 }
 
-if (typeof module !== 'undefined') module.exports = { strikeBasis, playerPower, levers, TIE_WORDS, ACT, reckonOdds, CONFIG, TYPES, TYPE_INFO, ACTIONS, CALLIN_USES, newGame, resolveEvent, doWork, doScout, doFavor, doStrike, doPay, doCallin, callinUses, endMonth, canAct, payables, ledger, npc, active, faceFor, score };
+
+// ===================== VOICE: free-text input =====================
+// The language model only translates what the player says into moves.
+// Everything here re-checks the model's output against the real state,
+// and the engine rolls every outcome. A cite that doesn't exist counts for nothing.
+
+// ---------- citeable facts the player actually knows ----------
+// L<id>  a ledger entry          T<npc>.<i>  a known tie
+// W<npc> a known want            S<npc>      a secret you hold on them
+function knownFacts(S) {
+  const facts = {};
+  for (const e of S.ledger) facts['L' + e.id] = { kind: 'ledger', e };
+  for (const n of S.npcs) {
+    n.ties.forEach((t, i) => { if (t.known) facts[`T${n.id}.${i}`] = { kind: 'tie', n, t }; });
+    if (n.wantKnown) facts['W' + n.id] = { kind: 'want', n };
+    const sec = ledger(S, 'leverageYouHold', e => e.npc === n.id)[0];
+    if (sec) facts['S' + n.id] = { kind: 'secret', n, e: sec };
+  }
+  return facts;
+}
+
+// How strong a threat against n is, given what the player cites.
+function pressureOdds(S, n, cites) {
+  const facts = knownFacts(S);
+  const parts = [];
+  for (const c of cites || []) {
+    const f = facts[c]; if (!f) continue;
+    if (f.kind === 'secret' && f.n.id === n.id) parts.push({ c, w: 0.75, how: 'secret', text: `that ${n.name} ${f.e.secret}` });
+    if (f.kind === 'ledger' && f.e.kind === 'leverageYouHold' && f.e.npc === n.id) parts.push({ c, w: 0.75, how: 'secret', text: `that ${n.name} ${f.e.secret}` });
+    if (f.kind === 'tie' && f.n.id === n.id) {
+      const other = npc(S, f.t.other);
+      const owed = ledger(S, 'owedFavor', e => e.npc === other.id && other.status === 'active')[0];
+      if (owed && f.t.kind !== 'hates') parts.push({ c, w: 0.7, how: 'patron', other, owed, text: `${other.name} owes you, and ${n.name} ${TIE_WORDS[f.t.kind]} ${other.name}` });
+      else if (f.t.kind === 'fears') parts.push({ c, w: 0.5, how: 'fear', other, text: `${n.name} is afraid of ${other.name}` });
+      else parts.push({ c, w: 0.35, how: 'tie', other, text: `${n.name} ${TIE_WORDS[f.t.kind]} ${other.name}` });
+    }
+    if (f.kind === 'ledger' && f.e.kind === 'owedFavor') {
+      // a favor owed by someone the target fears or likes (tie must be known)
+      const other = npc(S, f.e.npc);
+      const tie = n.ties.find(t => t.known && t.other === other.id && t.kind !== 'hates');
+      if (tie && other.status === 'active') parts.push({ c, w: 0.7, how: 'patron', other, owed: f.e, text: `${other.name} owes you, and ${n.name} ${TIE_WORDS[tie.kind]} ${other.name}` });
+    }
+  }
+  if (!parts.length) return { odds: 0, parts };
+  parts.sort((a, b) => b.w - a.w);
+  let odds = parts[0].w + 0.1 * (parts.length - 1);
+  if (n.type === 'zealot') odds -= 0.25;            // threats offend a true believer
+  if (n.type === 'broker') odds += 0.05;            // pragmatic
+  if (n.type === 'climber' && S.heat >= 3) odds -= 0.15; // you look weak
+  return { odds: clamp(odds, 0.05, 0.9), parts };
+}
+
+const DEMANDS = {
+  release: 'let you off what you owe them, or drop what they want from you',
+  favor: 'owe you a favor',
+  coin: 'pay you 3 coin',
+  back_off: 'drop whatever they are planning against you',
+};
+
+function doPressure(S, n, cites, demand, fromEvent) {
+  const { odds, parts } = pressureOdds(S, n, cites);
+  if (!parts.length) return { refused: true, text: `${n.name} just looks at you. You've got nothing on them that they can see.` };
+  if (!fromEvent) S.actions -= 1;
+  const best = parts[0];
+  const lines = [`You lean on ${n.name}: ${best.text}.`];
+  if (roll(S, `pressure on ${n.name} works`, odds)) {
+    const got = applyDemand(S, n, demand || 'favor');
+    adj(S, n, n.type === 'grudge' ? -3 : -2, 'You threatened them, and it worked');
+    if (best.how === 'patron' && best.owed && roll(S, `${best.other.name} hears you used their name`, 0.3)) {
+      removeLedger(S, best.owed);
+      lines.push(`${best.other.name} hears you used their name. Consider that favor spent.`);
+    }
+    if (n.power >= playerPower(S)) { S.rep += 1; lines.push('People notice you made someone bigger than you back down.'); }
+    lines.push(got);
+    return { ok: true, text: lines.join(' ') };
+  }
+  adj(S, n, -4, 'You threatened them and it failed');
+  S.heat += 1;
+  lines.push(`${n.name} doesn't break. "Go on, then."`);
+  if (n.power >= playerPower(S) && roll(S, `${n.name} answers the threat`, 0.5)) {
+    createPlot(S, n, 'You threatened them', 1);
+    lines.push(`You've made an enemy who can answer.`);
+  }
+  return { ok: false, text: lines.join(' ') };
+}
+
+function applyDemand(S, n, demand) {
+  const ev = S.event;
+  if (demand === 'release') {
+    if (ev && ev.kind === 'call' && ev.data.c === n.id) {
+      const e = S.ledger.find(x => x.id === ev.data.e); if (e) removeLedger(S, e);
+      S.event = null;
+      return `${n.name} lets the favor go. You owe them nothing now, and they won't forget how.`;
+    }
+    if (ev && ev.kind === 'blackmail') {
+      const e = S.ledger.find(x => x.id === ev.data.e);
+      if (e && e.npc === n.id) { removeLedger(S, e); S.event = null; return `${n.name} agrees to forget what they saw.`; }
+    }
+    if (ev && ev.kind === 'shakedown' && ev.data.b === n.id) { S.event = null; return `${n.name} waves you past without the tax.`; }
+    const owe = ledger(S, 'oweFavor', e => e.npc === n.id)[0];
+    if (owe) { removeLedger(S, owe); return `${n.name} agrees you're square.`; }
+    const lev = ledger(S, 'leverageOnYou', e => e.npc === n.id)[0];
+    if (lev) { removeLedger(S, lev); return `${n.name} agrees to forget what they know.`; }
+    return `${n.name} agrees, though they weren't holding anything over you.`;
+  }
+  if (demand === 'coin') { S.coin += 3; return `${n.name} hands over 3 coin.`; }
+  if (demand === 'back_off') {
+    const had = S.plots.some(p => p.npc === n.id);
+    S.plots = S.plots.filter(p => p.npc !== n.id); S.knownPlots = S.knownPlots.filter(x => x !== n.id); S.dirty.ledger = true;
+    return had ? `Whatever ${n.name} was planning against you, it's off.` : `${n.name} swears they weren't planning anything.`;
+  }
+  if (!ledger(S, 'owedFavor', e => e.npc === n.id).length) addLedger(S, { kind: 'owedFavor', npc: n.id, text: `${n.name} owes you, under pressure.` });
+  return `${n.name} owes you a favor now. An unwilling one.`;
+}
+
+// ---------- the prompt ----------
+function describeState(S) {
+  const L = [];
+  L.push(`MONTH ${S.month} of ${CONFIG.maxMonths}. ${S.player}, age ${S.age}. Coin ${S.coin}. Heat ${S.heat} (the Watch may come at ${CONFIG.arrestAt}+). Reputation ${S.rep} of ${CONFIG.winRep}. Actions left this month: ${S.actions}.`);
+  if (S.event) {
+    L.push(`\nPENDING EVENT (must be answered before any action): ${S.event.text}`);
+    L.push('Event choices: ' + S.event.choices.filter(c => !c.disabled).map(c => `"${c.key}" = ${c.label}`).join('; '));
+  } else L.push('\nNo event pending.');
+  L.push('\nPEOPLE (id, name, role, how they look at you, what the player knows):');
+  for (const n of S.npcs) {
+    const bits = [];
+    if (n.status !== 'active') bits.push(n.status === 'jailed' ? 'IN THE CELLS (cannot be targeted)' : 'GONE (cannot be targeted)');
+    bits.push(`face: ${faceFor(n)}`);
+    n.insights.forEach(t => bits.push(`seems: "${t}"`));
+    n.evidence.forEach(t => bits.push(`seen: "${t}"`));
+    n.ties.forEach((t, i) => { if (t.known) bits.push(`[T${n.id}.${i}] ${TIE_WORDS[t.kind]} ${npc(S, t.other).name} (id ${t.other})`); });
+    if (n.wantKnown) bits.push(`[W${n.id}] ${n.want}`);
+    const sec = ledger(S, 'leverageYouHold', e => e.npc === n.id)[0];
+    if (sec) bits.push(`[S${n.id}] secret you hold: ${sec.secret}`);
+    n.foresight.filter(f => f.m >= S.month).forEach(f => bits.push(`coming up (month ${f.m}): ${f.text}`));
+    n.history.slice(-3).forEach(h => bits.push(`history: ${h.text}`));
+    L.push(`- id ${n.id}: ${n.name}, ${n.title}. ${bits.join('; ')}`);
+  }
+  L.push('\nLEDGER (citeable by id):');
+  if (!S.ledger.length) L.push('- (empty)');
+  for (const e of S.ledger) {
+    const n = npc(S, e.npc);
+    let t = '';
+    if (e.kind === 'oweFavor') t = `You owe ${n.name} (id ${n.id}) ${e.amount} favor(s); ${e.clock + 1} month(s) left before it goes bad.`;
+    if (e.kind === 'owedFavor') t = `${n.name} (id ${n.id}) owes you a favor${n.status !== 'active' ? ' (unavailable)' : ''}.`;
+    if (e.kind === 'leverageOnYou') t = `${n.name} (id ${n.id}) knows ${e.secret} Would tell ${npc(S, e.audience).name}. Silence costs ${e.price} coin.${e.standoff ? ' (standoff)' : ''}`;
+    if (e.kind === 'leverageYouHold') t = `You know ${n.name} (id ${n.id}) ${e.secret}.${e.standoff ? ' (standoff)' : ''}`;
+    L.push(`- [L${e.id}] ${t}`);
+  }
+  if (S.knownPlots.length) L.push('\nKNOWN THREATS: ' + S.knownPlots.map(id => `${npc(S, id).name} (id ${id}) is plotting against you`).join('; '));
+  return L.join('\n');
+}
+
+function buildSystemPrompt(S) {
+  return `You translate a player's words into moves in a turn-based game of street politics. You are NOT the game master: you never decide whether anything works. The game engine rolls every outcome. Your only job is to map what the player says onto the allowed moves below, citing facts that exist.
+
+Setting: ${ACT.sphere}, in the city of Velmora. The player is ${S.player}, a street urchin.
+
+ALLOWED MOVES (JSON objects):
+- {"op":"choose","key":"<event choice key>"}  Answer the pending event with one of its listed choices. Free.
+- {"op":"pressure","target":<id>,"cites":["<fact id>",...],"demand":"release"|"favor"|"coin"|"back_off"}  Threaten or lean on someone using facts the player knows: a secret you hold on them (S<id> or its L id), a person they fear or like who owes you a favor (their tie T<id>.<i> and/or that person's owed-favor L id), or a known fear (T<id>.<i>). "release" = let you off a favor you owe them / drop their blackmail / skip their tax; "back_off" = drop a plot against you. Costs 1 action, or free if it answers the pending event (then the target must be the person in the event).
+- {"op":"strike","target":<id>,"cites":[...]}  Sabotage, frame, expose or hurt someone. Costs 1 action.
+- {"op":"scout","target":<id>}  Watch someone or dig into them. Costs 1 action.
+- {"op":"favor","target":<id>}  Help someone so they owe you. Costs 1 action and 1 coin.
+- {"op":"work"}  Earn coin. Costs 1 action.
+- {"op":"pay","entry":<ledger number>}  Pay someone holding a secret over you, ahead of time. Costs 1 action.
+- {"op":"callin","entry":<ledger number>,"use":"shield"|"lean"|"cool"|"cash","target":<id, only for lean>}  Spend a favor owed to you: shield = watch your back; lean = they hurt someone for you; cool = the sergeant makes the Watch look away (sergeant only); cash = 3 coin. Free.
+
+RULES FOR YOU:
+1. Use only people ids, ledger ids and fact ids that appear in the state below. Never invent facts, secrets, ties, favors or people. If the player's plan depends on something not in the state (a secret they don't hold, a fear they never learned, a favor nobody owes), the plan has no basis: either refuse, or map it to the plain move without that cite.
+2. If there is a pending event, the player's words must answer it: with "choose", or with "pressure" on the person in the event. No other moves until it is answered.
+3. Never exceed the actions left. Free moves don't count. At most 3 moves in total.
+4. Refuse anything outside the moves: killing, magic, leaving the city, controlling what other people think or do without a move, or anything the player claims as already true that isn't in the state. Refusals are spoken in the world, briefly, never as a game rule.
+5. Do not be generous. Persuasive wording earns nothing by itself; only real cites do. Do not soften consequences or promise success.
+6. "say" is one or two short sentences, present tense, of what ${S.player} does or says. Never state the outcome.
+
+REPLY WITH ONLY THIS JSON, no prose before or after:
+{"say":"...","moves":[...],"refused":false,"refusal":""}
+or, to refuse: {"say":"","moves":[],"refused":true,"refusal":"<one in-world line>"}
+
+CURRENT STATE:
+${describeState(S)}`;
+}
+
+// ---------- parsing and executing ----------
+function parseReply(text) {
+  if (typeof text !== 'string') return null;
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try {
+    const j = JSON.parse(text.slice(a, b + 1));
+    if (!j || typeof j !== 'object') return null;
+    if (!Array.isArray(j.moves)) j.moves = [];
+    return j;
+  } catch (e) { return null; }
+}
+
+const COSTS = { choose: 0, callin: 0, pressure: 1, strike: 1, scout: 1, favor: 1, work: 1, pay: 1 };
+
+function runMoves(S, reply) {
+  if (reply.refused) { say(S, reply.refusal || 'Nothing comes of it.', 'refused'); return false; }
+  if (reply.say) say(S, String(reply.say).slice(0, 400), 'say');
+  const moves = reply.moves.slice(0, 3);
+  if (!moves.length) { say(S, 'Nothing comes of it.', 'refused'); return false; }
+  let acted = false;
+  const skip = t => say(S, t, 'skip');
+  for (const m of moves) {
+    if (S.over) break;
+    const op = m && m.op;
+    if (!(op in COSTS)) { skip('Part of that plan has nowhere to go.'); continue; }
+    const tgt = m.target != null ? npc(S, +m.target) : null;
+    const needsTarget = ['pressure', 'strike', 'scout', 'favor'].includes(op);
+    if (needsTarget && (!tgt || tgt.status !== 'active')) { skip("That person isn't someone you can reach right now."); continue; }
+    if (S.event && op !== 'choose' && !(op === 'pressure' && S.event.actors.includes(tgt.id))) { skip('First, the matter in front of you.'); continue; }
+    if (COSTS[op] > 0 && !S.event && S.actions < 1) { skip('That will have to wait until next month.'); continue; }
+    if (op === 'choose') {
+      if (!S.event) { skip('There is nothing to answer.'); continue; }
+      const ch = S.event.choices.find(c => c.key === m.key && !c.disabled);
+      if (!ch) { skip("That isn't one of the ways this can go."); continue; }
+      resolveEvent(S, ch.key);
+    } else if (op === 'pressure') {
+      const fromEvent = !!S.event;
+      let demand = DEMANDS[m.demand] ? m.demand : 'favor';
+      if (fromEvent && ['call', 'blackmail', 'shakedown'].includes(S.event.kind)) demand = 'release';
+      const r = doPressure(S, tgt, Array.isArray(m.cites) ? m.cites.map(String) : [], demand, fromEvent);
+      say(S, r.text, r.refused ? 'refused' : 'action');
+      if (r.refused) continue;
+    } else if (op === 'strike') doStrike(S, tgt);
+    else if (op === 'scout') doScout(S, tgt);
+    else if (op === 'favor') { if (canAct(S, 'favor', tgt)) doFavor(S, tgt); else { skip("You don't have the coin for that."); continue; } }
+    else if (op === 'work') doWork(S);
+    else if (op === 'pay') {
+      const e = payables(S).find(x => x.id === +m.entry);
+      if (!e) { skip("There's no one to pay like that."); continue; }
+      doPay(S, e);
+    } else if (op === 'callin') {
+      const e = ledger(S, 'owedFavor', x => x.id === +m.entry && npc(S, x.npc).status === 'active')[0];
+      const use = e && callinUses(S, e).includes(m.use) ? m.use : null;
+      if (!e || !use) { skip('Nobody owes you that.'); continue; }
+      const lt = use === 'lean' ? (tgt && tgt.status === 'active' && tgt.id !== e.npc ? tgt : null) : null;
+      if (use === 'lean' && !lt) { skip('Lean on whom?'); continue; }
+      doCallin(S, e, use, lt);
+    }
+    acted = true;
+  }
+  checkWin(S);
+  return acted;
+}
+
+if (typeof module !== 'undefined') module.exports = { pressureOdds, knownFacts, doPressure, buildSystemPrompt, describeState, parseReply, runMoves, strikeBasis, playerPower, levers, TIE_WORDS, ACT, reckonOdds, CONFIG, TYPES, TYPE_INFO, ACTIONS, CALLIN_USES, newGame, resolveEvent, doWork, doScout, doFavor, doStrike, doPay, doCallin, callinUses, endMonth, canAct, payables, ledger, npc, active, faceFor, score };
 
 </script>
 <script>
@@ -1112,7 +1372,8 @@ if (typeof module !== 'undefined') module.exports = { strikeBasis, playerPower, 
 
 let S = null;
 const DEBUG = /[?&]debug=1/.test(location.search);
-const UI = { tab: 'story', sel: null, notes: {}, showNumbers: true, sound: false, seenLog: 0 };
+const TURN_URL = '/studio/velmora/turn';
+const UI = { draft: '', busy: false, loginNeeded: false, tab: 'story', sel: null, notes: {}, showNumbers: true, sound: false, seenLog: 0 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -1296,6 +1557,59 @@ function btn(label, onclick, cls, disabled) {
   b.className = 'btn ' + (cls || ''); b.textContent = label; b.disabled = !!disabled; b.onclick = onclick;
   return b;
 }
+function sayBox(box) {
+  const wrap = document.createElement('div'); wrap.className = 'saybox';
+  if (UI.loginNeeded) {
+    const p = document.createElement('div'); p.className = 'prompt'; p.textContent = 'Your studio session has expired.';
+    wrap.append(p, btn('Log in again', () => { location.href = '/login'; }, 'main'));
+    box.appendChild(wrap); return;
+  }
+  const ta = document.createElement('textarea');
+  ta.id = 'say'; ta.rows = 2; ta.maxLength = 1200; ta.value = UI.draft; ta.disabled = UI.busy;
+  ta.placeholder = S.event ? 'Or say how you answer…' : 'Or say what you do…';
+  ta.oninput = () => { UI.draft = ta.value; };
+  ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendSay(); } };
+  const go = btn(UI.busy ? '…' : 'Say it', sendSay, 'main', UI.busy);
+  wrap.append(ta, go);
+  box.appendChild(wrap);
+}
+
+async function sendSay() {
+  const text = (UI.draft || '').trim();
+  if (!text || UI.busy || S.over) return;
+  say(S, `"${text}"`, 'you');
+  UI.busy = true; UI.tab = 'story'; render();
+  let reply = null;
+  try {
+    const res = await fetch(TURN_URL, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ system: buildSystemPrompt(S), messages: [{ role: 'user', content: text.slice(0, 8000) }] }),
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!data || res.redirected && /\/login/.test(res.url)) {
+      UI.loginNeeded = true;
+      say(S, 'Your studio session has expired. Log in again, then say it once more.', 'skip');
+    } else if (data.error) {
+      say(S, `The city doesn't answer right now (${data.error}${data.detail ? ': ' + data.detail : ''}). Use the buttons, or try again.`, 'skip');
+    } else {
+      reply = parseReply(data.text);
+      if (DEBUG) console.log('[velmora] model reply', data.text);
+      if (!reply) say(S, "Nobody quite follows what you mean. Try saying it another way, or use the buttons.", 'skip');
+    }
+  } catch (e) {
+    say(S, "Can't reach the studio from here. Use the buttons for now.", 'skip');
+  }
+  if (reply) {
+    if (DEBUG) say(S, '[debug] ' + JSON.stringify(reply), 'skip');
+    runMoves(S, reply);
+    UI.draft = '';
+  }
+  UI.busy = false;
+  afterChange();
+}
+
 function renderInput() {
   const box = $('input'); box.innerHTML = '';
   const prompt = t => { const p = document.createElement('div'); p.className = 'prompt'; p.textContent = t; box.appendChild(p); };
@@ -1308,20 +1622,21 @@ function renderInput() {
   if (S.event) {
     prompt(UI.tab === 'story' ? 'What do you do?' : S.event.text);
     const col = document.createElement('div'); col.className = 'col';
-    S.event.choices.forEach(ch => col.appendChild(btn(ch.label, () => { resolveEvent(S, ch.key); afterChange(); }, '', ch.disabled)));
-    box.appendChild(col); return;
+    S.event.choices.forEach(ch => col.appendChild(btn(ch.label, () => { resolveEvent(S, ch.key); afterChange(); }, '', ch.disabled || UI.busy)));
+    box.appendChild(col); sayBox(box); return;
   }
   if (UI.sel) return renderSelection(box, prompt);
   prompt(`${S.actions} action${S.actions === 1 ? '' : 's'} left this month.`);
   const g = document.createElement('div'); g.className = 'grid';
   for (const a of ['work', 'scout', 'favor', 'strike', 'pay', 'callin']) {
     const free = ACTIONS[a].free;
-    g.appendChild(btn(ACTIONS[a].label, () => startAction(a), free ? 'free' : '', !canAct(S, a)));
+    g.appendChild(btn(ACTIONS[a].label, () => startAction(a), free ? 'free' : '', !canAct(S, a) || UI.busy));
   }
   box.appendChild(g);
   const r = document.createElement('div'); r.className = 'row2';
-  r.appendChild(btn(S.actions > 0 ? 'End the month early' : 'End the month', nextMonth, S.actions > 0 ? '' : 'main'));
+  r.appendChild(btn(S.actions > 0 ? 'End the month early' : 'End the month', nextMonth, S.actions > 0 ? '' : 'main', UI.busy));
   box.appendChild(r);
+  sayBox(box);
 }
 
 function startAction(a) {
